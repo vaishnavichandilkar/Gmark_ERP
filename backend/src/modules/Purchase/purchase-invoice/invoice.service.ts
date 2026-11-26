@@ -56,22 +56,22 @@ export class PurchaseInvoiceService {
 
         let newStatus = po.status;
         if (consumedQty >= (totalPoQty - 0.001)) {
-            if (totalInvoicedQty >= (totalPoQty - 0.001)) {
-                newStatus = 'INVOICE_COMPLETED';
-            } else {
-                newStatus = 'GRN_COMPLETED';
-            }
+          if (totalInvoicedQty >= (totalPoQty - 0.001)) {
+            newStatus = 'INVOICE_COMPLETED';
+          } else {
+            newStatus = 'GRN_COMPLETED';
+          }
         } else if (consumedQty > 0) {
-            newStatus = 'PARTIAL_GRN';
+          newStatus = 'PARTIAL_GRN';
         } else {
-            newStatus = 'PENDING';
+          newStatus = 'PENDING';
         }
 
         if (po.status !== newStatus) {
-            await tx.purchaseOrder.update({
-                where: { id: po.id },
-                data: { status: newStatus }
-            });
+          await tx.purchaseOrder.update({
+            where: { id: po.id },
+            data: { status: newStatus }
+          });
         }
       }
     }
@@ -93,7 +93,7 @@ export class PurchaseInvoiceService {
 
         if (grn) {
           const totalGrnQty = grn.items.reduce((sum, item) => sum + item.receivedQty, 0);
-          
+
           // Find all invoices that reference this GRN
           const grnInvoices = await tx.purchaseInvoice.findMany({
             where: {
@@ -161,9 +161,9 @@ export class PurchaseInvoiceService {
 
   async getSupplierPOs(supplierIdOrName: string, userId: number, excludeInvoiceId?: number) {
     if (!supplierIdOrName) return [];
-    
+
     let accountName = String(supplierIdOrName).trim();
-    
+
     if (/^\d+$/.test(accountName)) {
       const account = await this.prisma.accountMaster.findUnique({
         where: { id: parseInt(accountName, 10) },
@@ -182,7 +182,7 @@ export class PurchaseInvoiceService {
       include: {
         items: true,
         purchaseInvoices: {
-          where: { 
+          where: {
             status: { not: 'DELETED' },
             ...(excludeInvoiceId ? { id: { not: excludeInvoiceId } } : {})
           },
@@ -198,7 +198,7 @@ export class PurchaseInvoiceService {
 
     const filteredPos = pos.filter(po => {
       const totalPoQty = po.items.reduce((sum, item) => sum + item.quantity, 0);
-      
+
       const totalInvoicedQty = po.purchaseInvoices.reduce((sum, inv) => {
         return sum + inv.items.reduce((iSum, i) => iSum + i.quantity, 0);
       }, 0);
@@ -268,7 +268,7 @@ export class PurchaseInvoiceService {
       }
     }
     resolvedChallanNumbers = resolvedChallanNumbers.map(n => String(n).trim()).filter(Boolean);
-    
+
     const hasPO = resolvedPoIds.length > 0;
     const hasGRN = resolvedChallanNumbers.length > 0;
 
@@ -416,8 +416,8 @@ export class PurchaseInvoiceService {
 
     // Fetch user's registered GST early for tax logic
     const userGstDoc = await this.prisma.sellerDocument.findFirst({
-        where: { uploadedByUserId: userId, type: 'GST', url: 'N/A' },
-        select: { name: true }
+      where: { uploadedByUserId: userId, type: 'GST', url: 'N/A' },
+      select: { name: true }
     });
     const userGst = userGstDoc?.name;
     // Purchase rule: applicable only if supplier has a valid GST
@@ -426,51 +426,51 @@ export class PurchaseInvoiceService {
     // As per spec: items and accountSummary are prioritized
     const pItems = createDto.items || createDto.products || [];
     let summary = createDto.accountSummary;
-    
+
     let totalTaxable = 0;
     let materialTax = 0;
     const itemsToCreate = [];
 
     for (const i of pItems) {
-        const qty = Number(i.quantity || 0);
-        const rate = Number(i.rate || 0);
-        const discAmt = Number(i.discount || 0);
-        const befTax = (qty * rate) - discAmt;
-        const taxPct = Number(i.taxPercent || 0);
-        const taxAmt = isGstApplicable ? (befTax * taxPct) / 100 : 0;
-        const discPct = (qty * rate) > 0 ? (discAmt / (qty * rate)) * 100 : 0;
-        
-        totalTaxable += befTax;
-        materialTax += taxAmt;
+      const qty = Number(i.quantity || 0);
+      const rate = Number(i.rate || 0);
+      const discAmt = Number(i.discount || 0);
+      const befTax = (qty * rate) - discAmt;
+      const taxPct = Number(i.taxPercent || 0);
+      const taxAmt = isGstApplicable ? (befTax * taxPct) / 100 : 0;
+      const discPct = (qty * rate) > 0 ? (discAmt / (qty * rate)) * 100 : 0;
 
-        const productId = i.productId ? parseInt(i.productId, 10) : null;
-        let hsnCode = i.hsnCode || '';
-        
-        // Fetch HSN from product if missing
-        if (!hsnCode && productId) {
-            const product = await this.prisma.product.findFirst({
-                where: { id: productId, created_by: userId },
-                select: { hsn_code: true }
-            });
-            hsnCode = product?.hsn_code || '';
-        }
+      totalTaxable += befTax;
+      materialTax += taxAmt;
 
-        itemsToCreate.push({
-            productId: productId,
-            productCode: i.productCode,
-            productName: i.productName,
-            quantity: qty,
-            rate: rate,
-            uom: i.uom,
-            discountPercent: discPct,
-            discountAmount: discAmt,
-            taxPercent: taxPct,
-            taxAmount: taxAmt,
-            amount: befTax + taxAmt,
-            beforeTaxAmount: befTax,
-            totalPoQty: i.totalPoQty || 0,
-            hsnCode: hsnCode
+      const productId = i.productId ? parseInt(i.productId, 10) : null;
+      let hsnCode = i.hsnCode || '';
+
+      // Fetch HSN from product if missing
+      if (!hsnCode && productId) {
+        const product = await this.prisma.product.findFirst({
+          where: { id: productId, created_by: userId },
+          select: { hsn_code: true }
         });
+        hsnCode = product?.hsn_code || '';
+      }
+
+      itemsToCreate.push({
+        productId: productId,
+        productCode: i.productCode,
+        productName: i.productName,
+        quantity: qty,
+        rate: rate,
+        uom: i.uom,
+        discountPercent: discPct,
+        discountAmount: discAmt,
+        taxPercent: taxPct,
+        taxAmount: taxAmt,
+        amount: befTax + taxAmt,
+        beforeTaxAmount: befTax,
+        totalPoQty: i.totalPoQty || 0,
+        hsnCode: hsnCode
+      });
     }
 
     let expenseTotal = 0;
@@ -479,32 +479,32 @@ export class PurchaseInvoiceService {
     const expensesToCreate = [];
 
     if (createDto.expenses) {
-        for (const exp of createDto.expenses) {
-            const amt = Number(exp.amount || 0);
-            const isPostGst = !!exp.isPostGst;
-            const tRate = Number(exp.taxRate || 0);
-            let tAmt = 0;
-            
-            if (!isPostGst) {
-                if (exp.isGstApplicable) {
-                    tAmt = (amt * tRate) / 100;
-                }
-                expenseTotal += amt;
-                expenseTax += tAmt;
-            } else {
-                // Post GST charges don't add to base or tax
-                postGstChargeTotal += amt;
-            }
+      for (const exp of createDto.expenses) {
+        const amt = Number(exp.amount || 0);
+        const isPostGst = !!exp.isPostGst;
+        const tRate = Number(exp.taxRate || 0);
+        let tAmt = 0;
 
-            expensesToCreate.push({
-                groupName: exp.groupName,
-                amount: amt,
-                taxRate: tRate,
-                taxAmount: tAmt,
-                isGstApplicable: !!exp.isGstApplicable,
-                isPostGst: isPostGst
-            });
+        if (!isPostGst) {
+          if (exp.isGstApplicable) {
+            tAmt = (amt * tRate) / 100;
+          }
+          expenseTotal += amt;
+          expenseTax += tAmt;
+        } else {
+          // Post GST charges don't add to base or tax
+          postGstChargeTotal += amt;
         }
+
+        expensesToCreate.push({
+          groupName: exp.groupName,
+          amount: amt,
+          taxRate: tRate,
+          taxAmount: tAmt,
+          isGstApplicable: !!exp.isGstApplicable,
+          isPostGst: isPostGst
+        });
+      }
     }
 
     const finalTax = materialTax + expenseTax;
@@ -535,13 +535,13 @@ export class PurchaseInvoiceService {
     const grandTotal = totalTaxable + expenseTotal + taxInTotal + postGstChargeTotal;
 
     const lastPi = await this.prisma.purchaseInvoice.findFirst({
-        where: { 
-          userId, 
-          supplierName: supplier.accountName,
-          status: { not: 'DELETED' }
-        },
-        orderBy: { createdAt: 'desc' },
-        select: { cumulativeBalance: true }
+      where: {
+        userId,
+        supplierName: supplier.accountName,
+        status: { not: 'DELETED' }
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { cumulativeBalance: true }
     });
 
     const cumulativeBalance = (lastPi?.cumulativeBalance || 0) + grandTotal;
@@ -552,35 +552,35 @@ export class PurchaseInvoiceService {
     let resolvedPoId: number | null = null;
 
     if (finalPoIds.length === 0 && createDto.challanNumbers && createDto.challanNumbers.length > 0) {
-        // Retrieve PO from the GRN
-        const firstGrn = await this.prisma.grn.findUnique({
-             where: { id: Number(createDto.challanNumbers[0]) }
-        });
-        if (firstGrn && firstGrn.poId) {
-             finalPoIds = [firstGrn.poId.toString()];
-        }
+      // Retrieve PO from the GRN
+      const firstGrn = await this.prisma.grn.findUnique({
+        where: { id: Number(createDto.challanNumbers[0]) }
+      });
+      if (firstGrn && firstGrn.poId) {
+        finalPoIds = [firstGrn.poId.toString()];
+      }
     }
 
     if (finalPoIds.length === 0) {
-        // Do not auto-create PO when no PO is provided
+      // Do not auto-create PO when no PO is provided
     } else if (finalPoIds.length === 1) {
-        const poVal = finalPoIds[0];
-        if (!isNaN(Number(poVal))) {
-            resolvedPoId = Number(poVal);
-            const po = await this.prisma.purchaseOrder.findUnique({ where: { id: resolvedPoId } });
-            if (po) {
-                resolvedPoNumberStr = po.poNumber;
-            }
-        } else {
-            resolvedPoNumberStr = poVal;
-            const po = await this.prisma.purchaseOrder.findFirst({ where: { poNumber: poVal, userId } });
-            if (po) {
-                resolvedPoId = po.id;
-            }
+      const poVal = finalPoIds[0];
+      if (!isNaN(Number(poVal))) {
+        resolvedPoId = Number(poVal);
+        const po = await this.prisma.purchaseOrder.findUnique({ where: { id: resolvedPoId } });
+        if (po) {
+          resolvedPoNumberStr = po.poNumber;
         }
+      } else {
+        resolvedPoNumberStr = poVal;
+        const po = await this.prisma.purchaseOrder.findFirst({ where: { poNumber: poVal, userId } });
+        if (po) {
+          resolvedPoId = po.id;
+        }
+      }
     } else if (finalPoIds.length > 1) {
-        // If multiple POs, we just stringify the IDs for poNumber for now (fallback)
-        resolvedPoNumberStr = finalPoIds.join(',');
+      // If multiple POs, we just stringify the IDs for poNumber for now (fallback)
+      resolvedPoNumberStr = finalPoIds.join(',');
     }
 
     const challanNumbers = createDto.challanNumbers || [];
@@ -601,6 +601,9 @@ export class PurchaseInvoiceService {
           gstNumber: createDto.gstNumber,
           poNumber: resolvedPoNumberStr,
           poId: resolvedPoId,
+          costCentreId: createDto.costCentreId ? Number(createDto.costCentreId) : null,
+          departmentId: createDto.departmentId ? Number(createDto.departmentId) : null,
+          ownerId: createDto.ownerId ? Number(createDto.ownerId) : null,
           challanNumber: grnNumberStr,
           cgstAmount: cgst,
           sgstAmount: sgst,
@@ -658,7 +661,13 @@ export class PurchaseInvoiceService {
     const [data, total, allMatching] = await Promise.all([
       this.prisma.purchaseInvoice.findMany({
         where,
-        include: { items: true, expenses: true },
+        include: {
+          items: true,
+          expenses: true,
+          costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+          department: { select: { id: true, departmentName: true, prefix: true } },
+          owner: { select: { id: true, name: true, employeeCode: true } }
+        },
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
@@ -699,17 +708,17 @@ export class PurchaseInvoiceService {
       }
     };
   }
- 
+
   async findOne(id: number, userId: number) {
     const invoice = await this.prisma.purchaseInvoice.findFirst({
       where: { id, userId },
       include: { items: true, expenses: true },
     });
- 
+
     if (!invoice) throw new NotFoundException(`Invoice ID ${id} not found or access denied`);
     return invoice;
   }
- 
+
   async update(id: number, updateDto: UpdatePurchaseInvoiceDto, userId: number, uploadedFilePath?: string) {
     const existing = await this.findOne(id, userId);
 
@@ -763,53 +772,53 @@ export class PurchaseInvoiceService {
 
     // Fetch user's registered GST early
     const userGstDoc = await this.prisma.sellerDocument.findFirst({
-        where: { uploadedByUserId: existing.userId, type: 'GST', url: 'N/A' },
-        select: { name: true }
+      where: { uploadedByUserId: existing.userId, type: 'GST', url: 'N/A' },
+      select: { name: true }
     });
     const userGst = userGstDoc?.name;
     // Purchase rule: applicable only if supplier has a valid GST
     const isGstApplicable = isValidGst(gstNo);
 
     let pItems = updateDto.items || updateDto.products;
-    
+
     let totalTaxable = 0;
     let materialTax = 0;
     const itemsToCreate = [];
 
     if (pItems) {
-        for (const i of pItems) {
-            const qty = Number(i.quantity || 0);
-            const rate = Number(i.rate || 0);
-            const discAmt = Number(i.discount || 0);
-            const befTax = (qty * rate) - discAmt;
-            const taxPct = Number(i.taxPercent || 0);
-            const discPct = (qty * rate) > 0 ? (discAmt / (qty * rate)) * 100 : 0;
-            const taxAmt = isGstApplicable ? (befTax * taxPct) / 100 : 0;
-            
-            totalTaxable += befTax;
-            materialTax += taxAmt;
+      for (const i of pItems) {
+        const qty = Number(i.quantity || 0);
+        const rate = Number(i.rate || 0);
+        const discAmt = Number(i.discount || 0);
+        const befTax = (qty * rate) - discAmt;
+        const taxPct = Number(i.taxPercent || 0);
+        const discPct = (qty * rate) > 0 ? (discAmt / (qty * rate)) * 100 : 0;
+        const taxAmt = isGstApplicable ? (befTax * taxPct) / 100 : 0;
 
-            itemsToCreate.push({
-                productId: i.productId ? parseInt(i.productId, 10) : null,
-                productCode: i.productCode,
-                productName: i.productName,
-                quantity: qty,
-                rate: rate,
-                uom: i.uom,
-                discountPercent: discPct,
-                discountAmount: discAmt,
-                taxPercent: taxPct,
-                taxAmount: taxAmt,
-                amount: befTax + taxAmt,
-                beforeTaxAmount: befTax,
-                totalPoQty: i.totalPoQty || 0,
-                hsnCode: i.hsnCode || ''
-            });
-        }
+        totalTaxable += befTax;
+        materialTax += taxAmt;
+
+        itemsToCreate.push({
+          productId: i.productId ? parseInt(i.productId, 10) : null,
+          productCode: i.productCode,
+          productName: i.productName,
+          quantity: qty,
+          rate: rate,
+          uom: i.uom,
+          discountPercent: discPct,
+          discountAmount: discAmt,
+          taxPercent: taxPct,
+          taxAmount: taxAmt,
+          amount: befTax + taxAmt,
+          beforeTaxAmount: befTax,
+          totalPoQty: i.totalPoQty || 0,
+          hsnCode: i.hsnCode || ''
+        });
+      }
     } else {
-        totalTaxable = existing.taxableAmount;
-        // Approximation for materialTax if items not provided
-        materialTax = existing.cgstAmount + existing.sgstAmount + existing.igstAmount; 
+      totalTaxable = existing.taxableAmount;
+      // Approximation for materialTax if items not provided
+      materialTax = existing.cgstAmount + existing.sgstAmount + existing.igstAmount;
     }
 
     let expenseTotal = 0;
@@ -818,31 +827,31 @@ export class PurchaseInvoiceService {
     const expensesToCreate = [];
 
     if (updateDto.expenses) {
-        for (const exp of updateDto.expenses) {
-            const amt = Number(exp.amount || 0);
-            const tRate = Number(exp.taxRate || 0);
-            const isPostGst = !!exp.isPostGst;
-            let tAmt = 0;
-            
-            if (!isPostGst) {
-                if (exp.isGstApplicable) {
-                    tAmt = (amt * tRate) / 100;
-                }
-                expenseTotal += amt;
-                expenseTax += tAmt;
-            } else {
-                postGstChargeTotal += amt;
-            }
+      for (const exp of updateDto.expenses) {
+        const amt = Number(exp.amount || 0);
+        const tRate = Number(exp.taxRate || 0);
+        const isPostGst = !!exp.isPostGst;
+        let tAmt = 0;
 
-            expensesToCreate.push({
-                groupName: exp.groupName,
-                amount: amt,
-                taxRate: tRate,
-                taxAmount: tAmt,
-                isGstApplicable: !!exp.isGstApplicable,
-                isPostGst: isPostGst
-            });
+        if (!isPostGst) {
+          if (exp.isGstApplicable) {
+            tAmt = (amt * tRate) / 100;
+          }
+          expenseTotal += amt;
+          expenseTax += tAmt;
+        } else {
+          postGstChargeTotal += amt;
         }
+
+        expensesToCreate.push({
+          groupName: exp.groupName,
+          amount: amt,
+          taxRate: tRate,
+          taxAmount: tAmt,
+          isGstApplicable: !!exp.isGstApplicable,
+          isPostGst: isPostGst
+        });
+      }
     }
 
     const finalTax = materialTax + expenseTax;
@@ -894,35 +903,35 @@ export class PurchaseInvoiceService {
           });
         }
 
-      if (updateDto.expenses) {
-        await tx.purchaseInvoiceExpense.deleteMany({
-          where: { purchaseInvoiceId: id },
-        });
-      }
+        if (updateDto.expenses) {
+          await tx.purchaseInvoiceExpense.deleteMany({
+            where: { purchaseInvoiceId: id },
+          });
+        }
 
         let resolvedPoId = existing.poId;
         let resolvedPoNumberStr = existing.poNumber;
 
         if (updateDto.poIds && resolvedPoIds.length > 0) {
-            if (resolvedPoIds.length === 1) {
-                const poVal = resolvedPoIds[0];
-                if (!isNaN(Number(poVal))) {
-                    resolvedPoId = Number(poVal);
-                    const po = await tx.purchaseOrder.findUnique({ where: { id: resolvedPoId } });
-                    if (po) {
-                        resolvedPoNumberStr = po.poNumber;
-                    }
-                } else {
-                    resolvedPoNumberStr = poVal;
-                    const po = await tx.purchaseOrder.findFirst({ where: { poNumber: poVal, userId } });
-                    if (po) {
-                        resolvedPoId = po.id;
-                    }
-                }
+          if (resolvedPoIds.length === 1) {
+            const poVal = resolvedPoIds[0];
+            if (!isNaN(Number(poVal))) {
+              resolvedPoId = Number(poVal);
+              const po = await tx.purchaseOrder.findUnique({ where: { id: resolvedPoId } });
+              if (po) {
+                resolvedPoNumberStr = po.poNumber;
+              }
             } else {
-                resolvedPoNumberStr = resolvedPoIds.join(',');
-                resolvedPoId = null;
+              resolvedPoNumberStr = poVal;
+              const po = await tx.purchaseOrder.findFirst({ where: { poNumber: poVal, userId } });
+              if (po) {
+                resolvedPoId = po.id;
+              }
             }
+          } else {
+            resolvedPoNumberStr = resolvedPoIds.join(',');
+            resolvedPoId = null;
+          }
         }
 
         const updated = await tx.purchaseInvoice.update({
@@ -938,6 +947,9 @@ export class PurchaseInvoiceService {
             poId: updateDto.poIds ? resolvedPoId : existing.poId,
             challanNumber: updateDto.challanNumbers ? (resolvedChallanNumbers.length > 0 ? resolvedChallanNumbers.join(',') : null) : existing.challanNumber,
             creditDays: updateDto.creditDays ?? existing.creditDays,
+            costCentreId: updateDto.costCentreId !== undefined ? (updateDto.costCentreId ? Number(updateDto.costCentreId) : null) : existing.costCentreId,
+            departmentId: updateDto.departmentId !== undefined ? (updateDto.departmentId ? Number(updateDto.departmentId) : null) : existing.departmentId,
+            ownerId: updateDto.ownerId !== undefined ? (updateDto.ownerId ? Number(updateDto.ownerId) : null) : existing.ownerId,
             status: (updateDto.status as any) ?? existing.status,
             uploadedFilePath: (updateDto as any).removeAttachment === 'true' ? null : (uploadedFilePath || existing.uploadedFilePath),
             taxableAmount: totalTaxable,
@@ -953,14 +965,20 @@ export class PurchaseInvoiceService {
               create: expensesToCreate
             } : undefined,
           },
-          include: { items: true, expenses: true },
+          include: {
+            items: true,
+            expenses: true,
+            costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+            department: { select: { id: true, departmentName: true, prefix: true } },
+            owner: { select: { id: true, name: true, employeeCode: true } }
+          },
         });
 
         await this.updateCompletionStatusesAfterInvoice(id, tx);
-        
+
         // Synchronize with Ledger
         await this.syncLedgerTransactions(updated, userId, tx);
-        
+
         // If the poId was changed (though not explicitly handled in updateDto yet), 
         // we might need to update the old PO too. 
         // But the current update logic doesn't seem to support changing poId easily.
@@ -968,8 +986,8 @@ export class PurchaseInvoiceService {
         return updated;
       });
     } catch (error) {
-        console.error("Error in updatePurchaseInvoice:", error);
-        throw new BadRequestException("Failed to update Purchase Invoice: " + error.message);
+      console.error("Error in updatePurchaseInvoice:", error);
+      throw new BadRequestException("Failed to update Purchase Invoice: " + error.message);
     }
   }
 

@@ -158,6 +158,8 @@ const ViewPurchaseInvoice = () => {
                         <InfoTableRow label1={t('modules:supplier_address', 'Supplier Address') + ":"} value1={invoice.address} label2={t('modules:po_number', 'PO Number') + ":"} value2={invoice.poNumber} />
                         <InfoTableRow label1={t('modules:supplier_invoice_no', 'Supplier Invoice No') + ":"} value1={invoice.supplierInvoiceNumber} label2={t('modules:booking_date', 'Booking Date') + ":"} value2={formatDate(invoice.bookingDate)} />
                         <InfoTableRow label1={t('modules:invoice_date', 'Invoice Date') + ":"} value1={formatDate(invoice.supplierInvoiceDate)} label2={t('modules:gst_number_col') + ":"} value2={invoice.gstNumber} />
+                        <InfoTableRow label1={'Cost Centre:'} value1={invoice.costCentre?.costCentreName || '-'} label2={'Vertical:'} value2={invoice.department?.departmentName || '-'} />
+                        <InfoTableRow label1={'Owner:'} value1={invoice.owner?.name ? `${invoice.owner.name}${invoice.owner.employeeCode ? ` (${invoice.owner.employeeCode})` : ''}` : '-'} label2={''} value2={''} />
                         <InfoTableRow 
                             label1={t('modules:uploaded_document', 'Uploaded Document') + ":"} 
                             value1={invoice.uploadedFilePath ? (

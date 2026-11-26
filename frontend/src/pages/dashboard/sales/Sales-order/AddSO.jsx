@@ -21,13 +21,18 @@ import {
     Hash,
     ChevronsUpDown,
     AlertCircle,
-    Eye
+    Eye,
+    Lock
 } from 'lucide-react';
+import axiosInstance from '@/services/axiosInstance';
 import salesOrderService from '../../../../services/salesOrderService';
 import accountService from '../../../../services/accountService';
 import productService from '../../../../services/productService';
 import { getImageUrl } from '@/utils/url';
 import { useTranslation } from 'react-i18next';
+import AddCostCentreModal from '@/components/common/AddCostCentreModal';
+import AddOwnerModal from '@/components/common/AddOwnerModal';
+import CostCentreSelect from '@/components/common/CostCentreSelect';
 
 const AddSO = () => {
     const { t } = useTranslation(['modules', 'common']);
@@ -44,6 +49,11 @@ const AddSO = () => {
     const customerTypes = ['industrial', 'institutional', 'dealer', 'retailer', 'wholesaler'];
     const [customerSearch, setCustomerSearch] = useState('');
     const [customers, setCustomers] = useState([]);
+    const [costCentres, setCostCentres] = useState([]);
+    const [departments, setDepartments] = useState([]);
+    const [employees, setEmployees] = useState([]);
+    const [isAddCostCentreModalOpen, setIsAddCostCentreModalOpen] = useState(false);
+    const [isAddSalespersonModalOpen, setIsAddSalespersonModalOpen] = useState(false);
     const [poType, setPoType] = useState('');
     const [previewUrl, setPreviewUrl] = useState('');
     const [formData, setFormData] = useState({
@@ -63,12 +73,51 @@ const AddSO = () => {
         customer_amt: '',
         customer_amt_excl_tax: '',
         customer_amt_incl_tax: '',
+        cost_centre_id: '',
+        department_id: '',
+        salesperson_id: '',
         attachment: null,
         removeAttachment: false
     });
 
     const [errors, setErrors] = useState({});
     const [isRestoringDraft, setIsRestoringDraft] = useState(false);
+
+    const selectedVertical = useMemo(() => {
+        return departments.find(d => String(d.id) === String(formData.department_id));
+    }, [departments, formData.department_id]);
+
+    const filteredEmployees = useMemo(() => {
+        if (!formData.department_id || !selectedVertical) return [];
+        const targetName = (selectedVertical.departmentName || '').trim().toLowerCase();
+        const targetId = String(selectedVertical.id);
+        return employees.filter(emp => {
+            const empDept = (emp.department || '').trim().toLowerCase();
+            return empDept === targetName || empDept === targetId;
+        });
+    }, [employees, formData.department_id, selectedVertical]);
+
+    const handleVerticalChange = (e) => {
+        const newVerticalId = e.target.value;
+        setFormData(prev => {
+            const newVertObj = departments.find(d => String(d.id) === String(newVerticalId));
+            const currentSalesperson = employees.find(emp => String(emp.id) === String(prev.salesperson_id));
+            let keepSalesperson = false;
+            if (currentSalesperson && newVertObj) {
+                const spDept = (currentSalesperson.department || '').trim().toLowerCase();
+                const targetDept = (newVertObj.departmentName || '').trim().toLowerCase();
+                if (spDept === targetDept || spDept === String(newVertObj.id)) {
+                    keepSalesperson = true;
+                }
+            }
+            return {
+                ...prev,
+                department_id: newVerticalId,
+                salesperson_id: keepSalesperson ? prev.salesperson_id : ''
+            };
+        });
+        if (errors.department_id) setErrors(prev => ({ ...prev, department_id: '' }));
+    };
 
     const [items, setItems] = useState([
         {
@@ -128,6 +177,50 @@ const AddSO = () => {
         }
     }, [formData.attachment]);
 
+    useEffect(() => {
+        const fetchMasters = async () => {
+            try {
+                const [ccRes, deptRes, empRes] = await Promise.all([
+                    axiosInstance.get('/masters/cost-centre-master'),
+                    axiosInstance.get('/masters/department-master'),
+                    axiosInstance.get('/masters/employee-master'),
+                ]);
+                const ccList = Array.isArray(ccRes.data) ? ccRes.data : (Array.isArray(ccRes.data?.data) ? ccRes.data.data : []);
+                const deptList = Array.isArray(deptRes.data) ? deptRes.data : (Array.isArray(deptRes.data?.data) ? deptRes.data.data : []);
+                const empList = Array.isArray(empRes.data) ? empRes.data : (Array.isArray(empRes.data?.data) ? empRes.data.data : []);
+                setCostCentres(ccList.filter(c => c.status === 'ACTIVE' || !c.status));
+                setDepartments(deptList.filter(d => d.status === 'ACTIVE' || !d.status));
+                setEmployees(empList.filter(e => e.status === 'ACTIVE' || !e.status));
+
+                // Auto-default Vertical & Salesperson to logged-in user if fresh
+                if (!isEditMode) {
+                    const loggedUser = JSON.parse(localStorage.getItem('user') || '{}');
+                    const activeEmps = empList.filter(e => e.status === 'ACTIVE' || !e.status);
+                    const activeDepts = deptList.filter(d => d.status === 'ACTIVE' || !d.status);
+                    const matchedEmp = activeEmps.find(e => 
+                        (loggedUser.id && e.userId === loggedUser.id) ||
+                        (loggedUser.name && e.name?.toLowerCase() === loggedUser.name?.toLowerCase()) ||
+                        (loggedUser.email && (e.personalEmail === loggedUser.email || e.companyEmail === loggedUser.email))
+                    );
+                    if (matchedEmp) {
+                        const matchedVert = activeDepts.find(d => 
+                            (d.departmentName && matchedEmp.department && d.departmentName.trim().toLowerCase() === matchedEmp.department.trim().toLowerCase()) ||
+                            String(d.id) === String(matchedEmp.department)
+                        );
+                        setFormData(prev => ({
+                            ...prev,
+                            department_id: prev.department_id || (matchedVert ? String(matchedVert.id) : ''),
+                            salesperson_id: prev.salesperson_id || (matchedVert ? String(matchedEmp.id) : '')
+                        }));
+                    }
+                }
+            } catch (err) {
+                console.error("Error fetching master dropdowns in AddSO:", err);
+            }
+        };
+        fetchMasters();
+    }, []);
+
     // Fetch Customers and Handle Draft Recovery
     useEffect(() => {
         const fetchInitialLists = async () => {
@@ -139,20 +232,25 @@ const AddSO = () => {
 
                 // Recover Draft if exists
                 const draftStr = sessionStorage.getItem('add_so_draft');
-                const shouldRestore = searchParams.get('restore') === 'true';
+                const newCostCentreId = searchParams.get('newCostCentreId') || sessionStorage.getItem('newly_created_cost_centre_id');
+                const shouldRestore = searchParams.get('restore') === 'true' || !!newCostCentreId;
 
                 if (draftStr && (!isEditMode || shouldRestore)) {
                     try {
                         const draft = JSON.parse(draftStr);
                         
                         if (shouldRestore) {
-                            // Full restore for preview return
-                            setFormData(draft.formData);
+                            // Full restore for preview return or cost centre return
+                            const restoredForm = {
+                                ...draft.formData,
+                                ...(newCostCentreId ? { cost_centre_id: String(newCostCentreId) } : {})
+                            };
+                            setFormData(restoredForm);
                             setItems(draft.items);
-                            setCustomerSearch(draft.formData.customer_name || '');
-                            if (draft.formData.customer_po_number === 'verbal') {
+                            setCustomerSearch(restoredForm.customer_name || '');
+                            if (restoredForm.customer_po_number === 'verbal') {
                                 setPoType('verbal');
-                            } else if (draft.formData.customer_po_number) {
+                            } else if (restoredForm.customer_po_number) {
                                 setPoType('written');
                             }
                         } else if (!isEditMode) {
@@ -295,6 +393,9 @@ const AddSO = () => {
                             customer_amt: soToEdit.customerAmt || '',
                             customer_amt_excl_tax: soToEdit.customerAmtExclTax || '',
                             customer_amt_incl_tax: soToEdit.customerAmtInclTax || '',
+                            cost_centre_id: soToEdit.costCentreId ? String(soToEdit.costCentreId) : '',
+                            department_id: soToEdit.departmentId ? String(soToEdit.departmentId) : '',
+                            salesperson_id: soToEdit.salespersonId ? String(soToEdit.salespersonId) : '',
                             attachment: soToEdit.customerPoFile || null,
                             removeAttachment: false
                         });
@@ -644,6 +745,9 @@ const AddSO = () => {
 
         if (!formData.customer_name) newErrors.customer_name = "Customer name is required";
         if (!formData.so_number) newErrors.so_number = "SO number is required";
+        if (!formData.cost_centre_id) newErrors.cost_centre_id = "Cost centre is required";
+        if (!formData.department_id) newErrors.department_id = "Vertical is required";
+        if (!formData.salesperson_id) newErrors.salesperson_id = "Salesperson is required";
         if (!formData.expiry_date) {
             newErrors.expiry_date = "Expiry date is required";
         } else if (!isValidDDMMYYYY(formData.expiry_date)) {
@@ -728,6 +832,9 @@ const AddSO = () => {
             customerAmtExclTax: formData.customer_amt_excl_tax ? parseFloat(formData.customer_amt_excl_tax) : null,
             customerAmtInclTax: formData.customer_amt_incl_tax ? parseFloat(formData.customer_amt_incl_tax) : null,
             creditDays: Number(formData.credit_days),
+            costCentreId: formData.cost_centre_id ? Number(formData.cost_centre_id) : undefined,
+            departmentId: formData.department_id ? Number(formData.department_id) : undefined,
+            salespersonId: formData.salesperson_id ? Number(formData.salesperson_id) : undefined,
             items: items.filter(item => item.product_name).map(item => ({
                 productId: item.product_id,
                 productCode: item.product_code,
@@ -1108,6 +1215,108 @@ const AddSO = () => {
                                 className="w-full h-[48px] bg-gray-50 border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-gray-500 outline-none cursor-not-allowed font-medium"
                                 placeholder={t('modules:auto_fetched_account_master', 'Auto-fetched from Account Master')}
                             />
+                        </div>
+
+                        {/* Cost Centre * */}
+                        <CostCentreSelect
+                            value={formData.cost_centre_id}
+                            onChange={(val) => {
+                                setFormData(prev => ({ ...prev, cost_centre_id: val }));
+                                if (errors.cost_centre_id) setErrors(prev => ({ ...prev, cost_centre_id: '' }));
+                            }}
+                            costCentres={costCentres}
+                            onCostCentreCreated={(newCC) => {
+                                setCostCentres(prev => [...prev, newCC]);
+                                setFormData(prev => ({ ...prev, cost_centre_id: String(newCC.id) }));
+                                if (errors.cost_centre_id) setErrors(prev => ({ ...prev, cost_centre_id: '' }));
+                            }}
+                            onSaveDraft={() => sessionStorage.setItem('add_so_draft', JSON.stringify({ formData, items }))}
+                            error={errors.cost_centre_id}
+                            isLocked={isEditMode}
+                            lockedReason={isEditMode ? '(Locked on SO)' : ''}
+                        />
+
+                        {/* Vertical * */}
+                        <div className="space-y-2">
+                            <label className="text-[14px] font-semibold text-[#374151]">
+                                Vertical <span className="text-red-500">*</span>
+                                {isEditMode && <span className="text-[12px] text-gray-400 font-normal ml-1.5">(Locked on SO)</span>}
+                            </label>
+                            {isEditMode ? (
+                                <div className="w-full h-[48px] bg-gray-50 border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-gray-500 font-medium flex items-center justify-between cursor-not-allowed shadow-sm">
+                                    <span>
+                                        {departments.find(d => String(d.id) === String(formData.department_id))?.departmentName || 'Locked'}
+                                    </span>
+                                    <Lock size={16} className="text-gray-400" />
+                                </div>
+                            ) : (
+                                <div className="relative">
+                                    <select
+                                        className={`w-full h-[48px] bg-white border rounded-[10px] px-4 pr-10 text-[14px] font-medium outline-none transition-all appearance-none cursor-pointer ${
+                                            errors.department_id ? 'border-red-500' : 'border-[#E5E7EB] focus:border-[#073318]'
+                                        }`}
+                                        value={formData.department_id || ""}
+                                        onChange={handleVerticalChange}
+                                    >
+                                        <option value="">Select Vertical</option>
+                                        {departments.map(d => (
+                                            <option key={d.id} value={d.id}>
+                                                {d.departmentName}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={18} />
+                                </div>
+                            )}
+                            {errors.department_id && <p className="text-red-500 text-[12px] mt-1 font-medium italic">*{errors.department_id}</p>}
+                        </div>
+
+                        {/* Salesperson * */}
+                        <div className="space-y-2">
+                            <label className="text-[14px] font-semibold text-[#374151]">
+                                Salesperson <span className="text-red-500">*</span>
+                                {isEditMode && <span className="text-[12px] text-gray-400 font-normal ml-1.5">(Locked on SO)</span>}
+                            </label>
+                            {isEditMode ? (
+                                <div className="w-full h-[48px] bg-gray-50 border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-gray-500 font-medium flex items-center justify-between cursor-not-allowed shadow-sm">
+                                    <span>
+                                        {(() => {
+                                            const sp = employees.find(emp => String(emp.id) === String(formData.salesperson_id));
+                                            return sp ? `${sp.name}${sp.employeeCode ? ` (${sp.employeeCode})` : ''}` : 'Locked';
+                                        })()}
+                                    </span>
+                                    <Lock size={16} className="text-gray-400" />
+                                </div>
+                            ) : (
+                                <div className="relative">
+                                    <select
+                                        disabled={!formData.department_id}
+                                        className={`w-full h-[48px] border rounded-[10px] px-4 pr-10 text-[14px] font-medium outline-none transition-all appearance-none ${
+                                            !formData.department_id
+                                                ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed'
+                                                : (errors.salesperson_id ? 'bg-white border-red-500 cursor-pointer' : 'bg-white border-[#E5E7EB] focus:border-[#073318] cursor-pointer')
+                                        }`}
+                                        value={formData.salesperson_id || ""}
+                                        onChange={(e) => {
+                                            setFormData(prev => ({ ...prev, salesperson_id: e.target.value }));
+                                            if (errors.salesperson_id) setErrors(prev => ({ ...prev, salesperson_id: '' }));
+                                        }}
+                                    >
+                                        <option value="">
+                                            {!formData.department_id 
+                                                ? "Select Vertical first" 
+                                                : (filteredEmployees.length === 0 ? "No salespersons found for this Vertical" : "Select Salesperson")}
+                                        </option>
+                                        {filteredEmployees.map(emp => (
+                                            <option key={emp.id} value={emp.id}>
+                                                {emp.name} {emp.employeeCode ? `(${emp.employeeCode})` : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={18} />
+                                </div>
+                            )}
+                            {errors.salesperson_id && <p className="text-red-500 text-[12px] mt-1 font-medium italic">*{errors.salesperson_id}</p>}
                         </div>
                     </div>
                 </div>
@@ -1842,6 +2051,18 @@ const AddSO = () => {
                     </div>
                 </div>
             )}
+
+            <AddOwnerModal
+                isOpen={isAddSalespersonModalOpen}
+                onClose={() => setIsAddSalespersonModalOpen(false)}
+                defaultVertical={selectedVertical}
+                verticalList={departments}
+                onSuccess={(newEmp) => {
+                    setEmployees(prev => [...prev, newEmp]);
+                    setFormData(prev => ({ ...prev, salesperson_id: String(newEmp.id) }));
+                    if (errors.salesperson_id) setErrors(prev => ({ ...prev, salesperson_id: '' }));
+                }}
+            />
             </div>
         </div>
     );

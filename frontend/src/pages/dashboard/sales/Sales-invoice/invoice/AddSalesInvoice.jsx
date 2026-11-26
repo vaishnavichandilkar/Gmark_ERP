@@ -56,6 +56,9 @@ const AddSalesInvoice = () => {
         soId: '',
         soNumber: '',
         challanIds: [],
+        cost_centre_id: '',
+        department_id: '',
+        salesperson_id: '',
         customerInvoiceNumber: '',
         customerInvoiceDate: '',
         bookingDate: toDisplayDate(new Date()),
@@ -167,6 +170,9 @@ const AddSalesInvoice = () => {
                         soId: restoredSoId || '',
                         soNumber: soNum || '',
                         challanIds: matchedChallanIds,
+                        cost_centre_id: invoice.costCentreId ? String(invoice.costCentreId) : '',
+                        department_id: invoice.departmentId ? String(invoice.departmentId) : '',
+                        salesperson_id: invoice.salespersonId ? String(invoice.salespersonId) : '',
                         customerInvoiceNumber: invoice.customerInvoiceNumber,
                         customerInvoiceDate: invoice.customerInvoiceDate ? toDisplayDate(invoice.customerInvoiceDate) : '',
                         bookingDate: invoice.bookingDate ? toDisplayDate(invoice.bookingDate) : toDisplayDate(new Date()),
@@ -211,12 +217,17 @@ const AddSalesInvoice = () => {
                     }
                 }
 
-                // Global Restore (for both Add and Edit when coming back from preview)
-                if (shouldRestore || (!isEditMode && sessionStorage.getItem('add_si_draft'))) {
+                // Global Restore (for both Add and Edit when coming back from preview or cost centre add)
+                const newCostCentreId = queryParams.get('newCostCentreId') || sessionStorage.getItem('newly_created_cost_centre_id');
+                if (shouldRestore || !!newCostCentreId || (!isEditMode && sessionStorage.getItem('add_si_draft'))) {
                     const draftStr = sessionStorage.getItem('add_si_draft');
                     if (draftStr) {
                          const draft = JSON.parse(draftStr);
-                         setFormData(prev => ({ ...prev, ...draft.formData }));
+                         setFormData(prev => ({
+                             ...prev,
+                             ...draft.formData,
+                             ...(newCostCentreId ? { cost_centre_id: String(newCostCentreId) } : {})
+                         }));
                          setItems(draft.items);
                          setExpenses(draft.expenses);
                          if (shouldRestore) toast.success("Form data restored from preview");
@@ -351,6 +362,17 @@ const AddSalesInvoice = () => {
         const selectedSO = sos.find(s => s.id === parseInt(soId));
         if (!selectedSO) return;
 
+        let soDetails = null;
+        try {
+            soDetails = await salesOrderService.getSalesOrderById(soId);
+        } catch (e) {
+            console.error("Error fetching SO details in handleSOChange:", e);
+        }
+
+        const inheritedCostCentreId = soDetails?.costCentreId ? String(soDetails.costCentreId) : (selectedSO.costCentreId ? String(selectedSO.costCentreId) : '');
+        const inheritedDepartmentId = soDetails?.departmentId ? String(soDetails.departmentId) : (selectedSO.departmentId ? String(selectedSO.departmentId) : '');
+        const inheritedSalespersonId = soDetails?.salespersonId ? String(soDetails.salespersonId) : (selectedSO.salespersonId ? String(selectedSO.salespersonId) : '');
+
         // Find matching challans from challans list
         const matchingChallans = (challans || []).filter(c => 
             (c.soId && String(c.soId) === String(selectedSO.id)) ||
@@ -434,7 +456,10 @@ const AddSalesInvoice = () => {
                     soId: selectedSO.id,
                     soNumber: selectedSO.soNumber,
                     creditDays: selectedSO.creditDays !== undefined && selectedSO.creditDays !== null ? selectedSO.creditDays : prev.creditDays,
-                    challanIds: matchingChallanIds
+                    challanIds: matchingChallanIds,
+                    cost_centre_id: inheritedCostCentreId || prev.cost_centre_id,
+                    department_id: inheritedDepartmentId || prev.department_id,
+                    salesperson_id: inheritedSalespersonId || prev.salesperson_id
                 }));
             } catch (error) {
                 console.error("Error loading matching challan details:", error);
@@ -446,7 +471,10 @@ const AddSalesInvoice = () => {
                 soId: selectedSO.id,
                 soNumber: selectedSO.soNumber,
                 creditDays: selectedSO.creditDays !== undefined && selectedSO.creditDays !== null ? selectedSO.creditDays : prev.creditDays,
-                challanIds: [] // Clear previously selected challans when SO changes
+                challanIds: [], // Clear previously selected challans when SO changes
+                cost_centre_id: inheritedCostCentreId || prev.cost_centre_id,
+                department_id: inheritedDepartmentId || prev.department_id,
+                salesperson_id: inheritedSalespersonId || prev.salesperson_id
             }));
 
             const mappedItems = selectedSO.items.map(item => {
@@ -611,6 +639,9 @@ const AddSalesInvoice = () => {
 
             setFormData(prev => {
                 let mergedCreditDays = prev.creditDays;
+                let challanCostCentreId = '';
+                let challanDepartmentId = '';
+                let challanSalespersonId = '';
                 if (soFields.creditDays !== undefined) {
                     mergedCreditDays = soFields.creditDays;
                 } else {
@@ -623,10 +654,22 @@ const AddSalesInvoice = () => {
                         }
                     }
                 }
+
+                for (const cid of selectedIds) {
+                    const ch = challans.find(c => String(c.id) === String(cid));
+                    if (ch) {
+                        if (!challanCostCentreId && ch.costCentreId) challanCostCentreId = String(ch.costCentreId);
+                        if (!challanDepartmentId && ch.departmentId) challanDepartmentId = String(ch.departmentId);
+                        if (!challanSalespersonId && ch.salespersonId) challanSalespersonId = String(ch.salespersonId);
+                    }
+                }
                 
                 return { 
                     ...prev, 
                     ...soFields,
+                    cost_centre_id: challanCostCentreId || prev.cost_centre_id,
+                    department_id: challanDepartmentId || prev.department_id,
+                    salesperson_id: challanSalespersonId || prev.salesperson_id,
                     creditDays: mergedCreditDays,
                     challanIds: selectedIds 
                 };
@@ -657,6 +700,9 @@ const AddSalesInvoice = () => {
         const newErrors = {};
         if (!formData.customerId) newErrors.customerName = "Customer is required";
         if (!formData.customerInvoiceNumber) newErrors.customerInvoiceNumber = "Invoice Number is required";
+        if (!formData.cost_centre_id) newErrors.cost_centre_id = "Cost Centre is required";
+        if (!formData.department_id) newErrors.department_id = "Vertical is required";
+        if (!formData.salesperson_id) newErrors.salesperson_id = "Salesperson is required";
         const isoDocDate = toIsoDate(formData.customerInvoiceDate);
         if (!isoDocDate) {
             newErrors.customerInvoiceDate = "Invoice Date is required";
@@ -838,8 +884,15 @@ const AddSalesInvoice = () => {
 
         setIsSaving(true);
         try {
+            const parsedCostCentreId = parseInt(formData.cost_centre_id, 10);
+            const parsedDepartmentId = parseInt(formData.department_id, 10);
+            const parsedSalespersonId = parseInt(formData.salesperson_id, 10);
+
             const payload = {
                 ...formData,
+                costCentreId: !isNaN(parsedCostCentreId) ? parsedCostCentreId : undefined,
+                departmentId: !isNaN(parsedDepartmentId) ? parsedDepartmentId : undefined,
+                salespersonId: !isNaN(parsedSalespersonId) ? parsedSalespersonId : undefined,
                 invoiceDate: toIsoDate(formData.customerInvoiceDate), 
                 customerInvoiceDate: toIsoDate(formData.customerInvoiceDate),
                 bookingDate: toIsoDate(formData.bookingDate),
@@ -1062,9 +1115,11 @@ const AddSalesInvoice = () => {
                                 errors={errors}
                                 invoiceDateRef={invoiceDateRef}
                                 onAddCustomer={handleAddNewCustomer}
+                                onSaveDraft={handleSaveDraft}
                                 minDate={minDate}
                                 maxDate={today}
                                 isLocked={isLocked}
+                                isEditMode={isEditMode}
                             />
                         );
                     })()}

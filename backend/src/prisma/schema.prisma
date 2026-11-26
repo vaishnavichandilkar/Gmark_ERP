@@ -51,6 +51,15 @@ model User {
   paymentVouchers      PaymentVoucher[]
   journalVouchers      JournalVoucher[]
   contraVouchers       ContraVoucher[]
+<<<<<<< Updated upstream
+=======
+  employees            EmployeeMaster[]
+  departments          DepartmentMaster[]
+  costCentres          CostCentreMaster[]
+  shifts               ShiftMaster[]
+  assets               AssetMaster[]
+  employeeAccessProfiles UserAccessProfile[]
+>>>>>>> Stashed changes
 
   @@map("User")
 }
@@ -296,6 +305,7 @@ model UnitMaster {
   created_at               DateTime   @default(now())
   updated_at               DateTime   @updatedAt
   products                 Product[]
+  assets                   AssetMaster[]
   user                     User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@unique([user_id, gst_uom])
@@ -452,6 +462,12 @@ model PurchaseOrder {
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
   totalAmount      Float               @default(0)
+  costCentreId     Int?                @map("cost_centre_id")
+  costCentre       CostCentreMaster?   @relation(fields: [costCentreId], references: [id], onDelete: SetNull)
+  departmentId     Int?                @map("department_id")
+  department       DepartmentMaster?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  ownerId          Int?                @map("owner_id")
+  owner            EmployeeMaster?     @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   grn              Grn[]
   purchaseInvoices PurchaseInvoice[]
   items            PurchaseOrderItem[]
@@ -514,6 +530,12 @@ model SalesOrder {
   salesInvoices  SalesInvoice[]
   items          SalesOrderItem[]
   user           User             @relation(fields: [userId], references: [id])
+  costCentreId   Int?
+  costCentre     CostCentreMaster? @relation(fields: [costCentreId], references: [id])
+  departmentId   Int?
+  department     DepartmentMaster? @relation(fields: [departmentId], references: [id])
+  salespersonId  Int?
+  salesperson    EmployeeMaster?   @relation(fields: [salespersonId], references: [id])
 
   @@unique([soNumber, userId])
   @@index([userId])
@@ -574,6 +596,12 @@ model PurchaseInvoice {
   taxableAmount         Float                    @default(0)
   expenses              PurchaseInvoiceExpense[]
   items                 PurchaseInvoiceItem[]
+  costCentreId          Int?                     @map("cost_centre_id")
+  costCentre            CostCentreMaster?        @relation(fields: [costCentreId], references: [id], onDelete: SetNull)
+  departmentId          Int?                     @map("department_id")
+  department            DepartmentMaster?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  ownerId               Int?                     @map("owner_id")
+  owner                 EmployeeMaster?          @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   purchaseOrder         PurchaseOrder?           @relation(fields: [poId], references: [id])
   user                  User                     @relation(fields: [userId], references: [id])
 
@@ -632,6 +660,12 @@ model Grn {
   isRcm             Boolean        @default(false)
   expenses          GrnExpense[]
   items             GrnItem[]
+  costCentreId      Int?           @map("cost_centre_id")
+  costCentre        CostCentreMaster? @relation(fields: [costCentreId], references: [id], onDelete: SetNull)
+  departmentId      Int?           @map("department_id")
+  department        DepartmentMaster? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  ownerId           Int?           @map("owner_id")
+  owner             EmployeeMaster? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   purchaseOrder     PurchaseOrder? @relation(fields: [poId], references: [id])
   user              User           @relation(fields: [userId], references: [id])
 
@@ -728,6 +762,12 @@ model SalesInvoice {
   items                 SalesInvoiceItem[]
   salesOrder            SalesOrder?           @relation(fields: [soId], references: [id])
   user                  User                  @relation(fields: [userId], references: [id])
+  costCentreId          Int?
+  costCentre            CostCentreMaster?     @relation(fields: [costCentreId], references: [id])
+  departmentId          Int?
+  department            DepartmentMaster?     @relation(fields: [departmentId], references: [id])
+  salespersonId         Int?
+  salesperson           EmployeeMaster?       @relation(fields: [salespersonId], references: [id])
 
   @@unique([invoiceNumber, userId])
   @@index([userId, customerId, soId])
@@ -800,6 +840,12 @@ model SalesChallan {
   items             SalesChallanItem[]
   salesOrder        SalesOrder?           @relation(fields: [soId], references: [id])
   user              User                  @relation(fields: [userId], references: [id])
+  costCentreId      Int?
+  costCentre        CostCentreMaster?     @relation(fields: [costCentreId], references: [id])
+  departmentId      Int?
+  department        DepartmentMaster?     @relation(fields: [departmentId], references: [id])
+  salespersonId     Int?
+  salesperson       EmployeeMaster?       @relation(fields: [salespersonId], references: [id])
 
   @@index([userId, soId])
   @@map("sales_challans")
@@ -1225,6 +1271,7 @@ model HsnMaster {
   createdBy   Int?
   updatedBy   Int?
   products    Product[]
+  assets      AssetMaster[]
 
   @@unique([code, createdBy])
   @@index([code], name: "idx_hsn_master_code")
@@ -1232,3 +1279,197 @@ model HsnMaster {
 }
 
 
+<<<<<<< Updated upstream
+=======
+  // Documents
+  aadhaarNo            String
+  aadhaarDocUrl        String?
+  panNo                String
+  panDocUrl            String?
+  esicNo               String?
+  esicDocUrl           String?
+  uanNo                String?
+  uanDocUrl            String?
+
+  // Bank Details
+  bankName             String
+  accountNumber        String
+  ifscCode             String
+  branch               String
+
+  userId               Int
+  user                 User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status               MasterStatus     @default(ACTIVE)
+  assets               AssetMaster[]
+  purchaseOrders       PurchaseOrder[]
+  grns                 Grn[]
+  purchaseInvoices     PurchaseInvoice[]
+  salesOrders          SalesOrder[]
+  salesChallans        SalesChallan[]
+  salesInvoices        SalesInvoice[]
+  modulePermissions    UserModulePermission[]
+  accessProfile        UserAccessProfile?
+
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@unique([employeeCode, userId])
+  @@index([userId])
+  @@map("employee_master")
+}
+
+model DepartmentMaster {
+  id             Int          @id @default(autoincrement())
+  prefix         String       // 2 letters identifier e.g., ST, PR, PU
+  departmentName String       // e.g., Production, Purchase, Sales
+  userId         Int
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         MasterStatus @default(ACTIVE)
+  assets         AssetMaster[]
+  purchaseOrders   PurchaseOrder[]
+  grns             Grn[]
+  purchaseInvoices PurchaseInvoice[]
+  salesOrders      SalesOrder[]
+  salesChallans    SalesChallan[]
+  salesInvoices    SalesInvoice[]
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([departmentName, userId])
+  @@index([userId])
+  @@map("department_master")
+}
+
+model CostCentreMaster {
+  id             Int          @id @default(autoincrement())
+  prefix         String       // 2 letters identifier e.g., FC, HO, SO
+  costCentreName String       // e.g., Head Office, Factory, Sales Office
+  userId         Int
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         MasterStatus @default(ACTIVE)
+  purchaseOrders   PurchaseOrder[]
+  grns             Grn[]
+  purchaseInvoices PurchaseInvoice[]
+  salesOrders      SalesOrder[]
+  salesChallans    SalesChallan[]
+  salesInvoices    SalesInvoice[]
+  assets           AssetMaster[]
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([costCentreName, userId])
+  @@index([userId])
+  @@map("cost_centre_master")
+}
+
+model ShiftMaster {
+  id        Int          @id @default(autoincrement())
+  shiftName String
+  startTime String
+  endTime   String
+  userId    Int
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    MasterStatus @default(ACTIVE)
+
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([shiftName, userId])
+  @@index([userId])
+  @@map("shift_master")
+}
+
+model AssetMaster {
+  id             Int               @id @default(autoincrement())
+  assetType      String            @default("Tangible") @map("asset_type")
+  assetName      String            @map("asset_name")
+  costCentreId   Int?              @map("cost_centre_id")
+  costCentre     CostCentreMaster? @relation(fields: [costCentreId], references: [id], onDelete: SetNull)
+  ownerId        Int?              @map("owner_id")
+  owner          EmployeeMaster?   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  departmentId   Int?              @map("department_id")
+  department     DepartmentMaster? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  make           String
+  model          String
+  uomId          Int?              @map("uom_id")
+  uom            UnitMaster?       @relation(fields: [uomId], references: [id], onDelete: SetNull)
+  hsnCode        String            @map("hsn_code")
+  hsnMasterId    String?           @db.Uuid @map("hsn_master_id")
+  hsnMaster      HsnMaster?        @relation(fields: [hsnMasterId], references: [id], onDelete: SetNull)
+  taxRate        Float             @default(0) @map("tax_rate")
+  description    String?
+  status         MasterStatus      @default(ACTIVE)
+  isDeleted      Boolean           @default(false) @map("is_deleted")
+  userId         Int               @map("user_id")
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([costCentreId])
+  @@map("asset_master")
+}
+
+model ModulesMaster {
+  id           String                 @id @default(uuid()) @db.Uuid
+  parentId     String?                @db.Uuid @map("parent_id")
+  parent       ModulesMaster?         @relation("ModuleHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children     ModulesMaster[]        @relation("ModuleHierarchy")
+  moduleKey    String                 @unique @map("module_key") @db.VarChar(100)
+  moduleName   String                 @map("module_name") @db.VarChar(150)
+  displayOrder Int                    @default(0) @map("display_order")
+  isActive     Boolean                @default(true) @map("is_active")
+  createdAt    DateTime               @default(now()) @map("created_at")
+  updatedAt    DateTime               @updatedAt @map("updated_at")
+  createdBy    Int?                   @map("created_by")
+  updatedBy    Int?                   @map("updated_by")
+  permissions  UserModulePermission[]
+
+  @@index([parentId])
+  @@index([displayOrder])
+  @@map("modules_master")
+}
+
+model UserModulePermission {
+  id         String         @id @default(uuid()) @db.Uuid
+  employeeId Int            @map("employee_id")
+  moduleId   String         @db.Uuid @map("module_id")
+  canAdd     Boolean        @default(false) @map("can_add")
+  canEdit    Boolean        @default(false) @map("can_edit")
+  canDelete  Boolean        @default(false) @map("can_delete")
+  canView    Boolean        @default(false) @map("can_view")
+  canPrint   Boolean        @default(false) @map("can_print")
+  canImport  Boolean        @default(false) @map("can_import")
+  canExport  Boolean        @default(false) @map("can_export")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+  createdBy  Int?           @map("created_by")
+  updatedBy  Int?           @map("updated_by")
+  employee   EmployeeMaster @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  module     ModulesMaster  @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, moduleId])
+  @@index([employeeId])
+  @@index([moduleId])
+  @@map("user_module_permissions")
+}
+
+model UserAccessProfile {
+  employeeId     Int            @id @map("employee_id")
+  linkedUserId   Int?           @map("linked_user_id")
+  isAccessActive Boolean        @default(true) @map("is_access_active")
+  lastModifiedBy Int?           @map("last_modified_by")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  createdBy      Int?           @map("created_by")
+  updatedBy      Int?           @map("updated_by")
+  employee       EmployeeMaster @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  linkedUser     User?          @relation(fields: [linkedUserId], references: [id], onDelete: SetNull)
+
+  @@index([linkedUserId])
+  @@index([isAccessActive])
+  @@map("user_access_profiles")
+}
+>>>>>>> Stashed changes

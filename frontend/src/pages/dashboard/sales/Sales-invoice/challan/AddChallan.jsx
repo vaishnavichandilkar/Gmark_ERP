@@ -45,6 +45,9 @@ const AddChallan = () => {
         soId: '',
         soNumber: '',
         challanIds: [],
+        cost_centre_id: '',
+        department_id: '',
+        salesperson_id: '',
         customerChallanNumber: '',
         customerChallanDate: new Date().toISOString().split('T')[0],
         bookingDate: new Date().toISOString().split('T')[0],
@@ -99,6 +102,9 @@ const AddChallan = () => {
                         soId: invoice.soId || '',
                         soNumber: invoice.soNumber || '',
                         challanIds: invoice.items.map(item => item.challanId).filter(Boolean),
+                        cost_centre_id: invoice.costCentreId ? String(invoice.costCentreId) : '',
+                        department_id: invoice.departmentId ? String(invoice.departmentId) : '',
+                        salesperson_id: invoice.salespersonId ? String(invoice.salespersonId) : '',
                         customerChallanNumber: invoice.challanNumber,
                         customerChallanDate: invoice.challanDate?.split('T')[0],
                         bookingDate: invoice.bookingDate?.split('T')[0],
@@ -140,7 +146,12 @@ const AddChallan = () => {
                     const draftStr = sessionStorage.getItem('add_challan_draft');
                     if (draftStr) {
                          const draft = JSON.parse(draftStr);
-                         setFormData(draft.formData);
+                         const urlParams = new URLSearchParams(window.location.search);
+                         const newCostCentreId = urlParams.get('newCostCentreId') || sessionStorage.getItem('newly_created_cost_centre_id');
+                         setFormData({
+                             ...draft.formData,
+                             ...(newCostCentreId ? { cost_centre_id: String(newCostCentreId) } : {})
+                         });
                          setItems(draft.items);
                          setExpenses(draft.expenses);
                     } else {
@@ -265,21 +276,29 @@ const AddChallan = () => {
         if (!selectedSO) return;
 
         let soCreditDays = selectedSO.creditDays;
-        if (soCreditDays === undefined || soCreditDays === null) {
-            try {
-                const soDetails = await salesOrderService.getSalesOrderById(soId);
-                soCreditDays = soDetails.creditDays;
-            } catch (e) {
-                console.error("Error fetching SO details:", e);
+        let soDetails = null;
+        try {
+            soDetails = await salesOrderService.getSalesOrderById(soId);
+            if (soCreditDays === undefined || soCreditDays === null) {
+                soCreditDays = soDetails?.creditDays;
             }
+        } catch (e) {
+            console.error("Error fetching SO details:", e);
         }
+
+        const inheritedCostCentreId = soDetails?.costCentreId ? String(soDetails.costCentreId) : (selectedSO.costCentreId ? String(selectedSO.costCentreId) : '');
+        const inheritedDepartmentId = soDetails?.departmentId ? String(soDetails.departmentId) : (selectedSO.departmentId ? String(selectedSO.departmentId) : '');
+        const inheritedSalespersonId = soDetails?.salespersonId ? String(soDetails.salespersonId) : (selectedSO.salespersonId ? String(selectedSO.salespersonId) : '');
 
         setFormData(prev => ({
             ...prev,
             soId: selectedSO.id,
             soNumber: selectedSO.soNumber,
             soCreationDate: selectedSO.soCreationDate,
-            creditDays: soCreditDays !== undefined && soCreditDays !== null ? soCreditDays : prev.creditDays
+            creditDays: soCreditDays !== undefined && soCreditDays !== null ? soCreditDays : prev.creditDays,
+            cost_centre_id: inheritedCostCentreId || prev.cost_centre_id,
+            department_id: inheritedDepartmentId || prev.department_id,
+            salesperson_id: inheritedSalespersonId || prev.salesperson_id
         }));
 
         // Build items with totalSoQty from SO, then fetch givenSoQty for each product
@@ -406,6 +425,9 @@ const AddChallan = () => {
         const newErrors = {};
         if (!formData.customerId && !formData.customerName) newErrors.customerName = "Customer is required";
         if (!formData.customerChallanNumber) newErrors.customerChallanNumber = "Challan Number is required";
+        if (!formData.cost_centre_id) newErrors.cost_centre_id = "Cost Centre is required";
+        if (!formData.department_id) newErrors.department_id = "Vertical is required";
+        if (!formData.salesperson_id) newErrors.salesperson_id = "Salesperson is required";
         
         if (!formData.customerChallanDate) {
             newErrors.customerChallanDate = "Challan Date is required";
@@ -456,10 +478,16 @@ const AddChallan = () => {
         try {
             const parsedCustId = parseInt(formData.customerId, 10);
             const parsedSoId = parseInt(formData.soId, 10);
+            const parsedCostCentreId = parseInt(formData.cost_centre_id, 10);
+            const parsedDepartmentId = parseInt(formData.department_id, 10);
+            const parsedSalespersonId = parseInt(formData.salesperson_id, 10);
 
             const payload = {
                 customerId: !isNaN(parsedCustId) ? parsedCustId : undefined,
                 customerName: formData.customerName,
+                costCentreId: !isNaN(parsedCostCentreId) ? parsedCostCentreId : undefined,
+                departmentId: !isNaN(parsedDepartmentId) ? parsedDepartmentId : undefined,
+                salespersonId: !isNaN(parsedSalespersonId) ? parsedSalespersonId : undefined,
                 address: formData.address || '',
                 gstNumber: formData.gstNo || '',
                 creditDays: parseInt(formData.creditDays, 10) || 0,
@@ -565,6 +593,8 @@ const AddChallan = () => {
                         errors={errors}
                         challanDateRef={challanDateRef}
                         onAddCustomer={handleAddNewCustomer}
+                        onSaveDraft={handleSaveDraft}
+                        isEditMode={isEditMode}
                     />
                 </div>
 

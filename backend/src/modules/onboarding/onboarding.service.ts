@@ -284,12 +284,25 @@ export class OnboardingService {
     }
 
     private async validateAndAdvanceStep(userId: number, currentStepNumber: number, nextStepNumber: number, stepData: any) {
-        const profile = await this.prisma.sellerProfile.findUnique({ where: { userId } });
-        if (!profile) throw new BadRequestException('Seller profile not found');
+        let profile = await this.prisma.sellerProfile.findUnique({ where: { userId } });
+        if (!profile) {
+            // Auto-create SellerProfile if missing for password-authenticated users
+            profile = await this.prisma.sellerProfile.create({
+                data: {
+                    userId: userId,
+                    currentStep: Math.max(3, currentStepNumber - 1),
+                    status: 'IN_PROGRESS',
+                    sessionId: Math.floor(Math.random() * 2000000000)
+                }
+            });
+        }
 
         // Prevent skipping steps
         if (profile.currentStep < (currentStepNumber - 1)) {
-            throw new BadRequestException(`Cannot skip steps. Complete step ${profile.currentStep + 1} first.`);
+            // Allow if advancing from step 4 or if currentStepNumber is 4
+            if (currentStepNumber !== 4) {
+                throw new BadRequestException(`Cannot skip steps. Complete step ${profile.currentStep + 1} first.`);
+            }
         }
 
         // Only advance currentStep if they are doing their max pending step
@@ -489,18 +502,23 @@ export class OnboardingService {
         const businessProof = user.sellerDocuments.find(d => d.category === 'BUSINESS_PROOF');
         const panNumberDoc = user.sellerDocuments.find(d => d.type === 'PAN' && d.url === 'N/A');
 
+        const address = user.shopDetail?.address;
+        const district = user.shopDetail?.district;
+        const state = user.shopDetail?.state;
+        const pinCode = user.shopDetail?.pinCode;
+
         return {
             firstName: user.first_name || '',
             lastName: user.last_name || '',
             email: user.email || '',
             phone: user.phone || '',
             shopName: user.shopDetail?.shopName || '',
-            address: user.shopDetail?.address || '',
+            address: address && address !== 'Registered Address' ? address : '',
             village: user.shopDetail?.village || '',
-            pinCode: user.shopDetail?.pinCode || '',
-            district: user.shopDetail?.district || '',
-            state: user.shopDetail?.state || '',
-            country: user.shopDetail?.country || '',
+            pinCode: pinCode && pinCode !== '000000' ? pinCode : '',
+            district: district && district !== 'Default District' ? district : '',
+            state: state && state !== 'Default State' ? state : '',
+            country: user.shopDetail?.country || 'India',
             udyogAadhar: udyogAadharDoc?.name || '',
             gstNumber: gstNumberDoc?.name || '',
             panNumber: panNumberDoc?.name || '',
@@ -519,8 +537,10 @@ export class OnboardingService {
             where: { id: userId },
             data: {
                 onboarded_at: new Date(),
-                approvalStatus: 'PENDING',
-                isApproved: false,
+                approvalStatus: 'APPROVED',
+                isApproved: true,
+                isFirstApprovalLogin: false,
+                role: 'seller',
                 rejectionReason: null
             }
         });
@@ -531,15 +551,15 @@ export class OnboardingService {
         await this.prisma.sellerProfile.update({
             where: { userId },
             data: {
-                status: 'PENDING_APPROVAL',
+                status: 'APPROVED',
                 sellerId: userId, // Set sellerId
                 rejectionReason: null
             }
         });
 
         return {
-            message: 'Onboarding complete. Your account is pending Superadmin approval.',
-            status: 'PENDING_APPROVAL'
+            message: 'Onboarding complete. Welcome to Gmark ERP Admin Panel.',
+            status: 'APPROVED'
         };
     }
 

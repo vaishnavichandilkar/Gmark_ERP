@@ -24,8 +24,6 @@ const HSNMasterPage = () => {
     const {
         hsnList,
         total,
-        page,
-        limit,
         totalPages,
         selectedHsn,
         loading,
@@ -174,16 +172,48 @@ const HSNMasterPage = () => {
         showToast("Data refreshed successfully");
     };
 
+    const handleBack = () => {
+        const searchParams = new URLSearchParams(location.search);
+        const returnTo = searchParams.get('returnTo') || searchParams.get('redirect');
+        if (returnTo) {
+            navigate(returnTo, { replace: true });
+            return;
+        }
+        navigate('/seller/masters/hsn-master');
+    };
+
     const handleFormSubmit = async (data) => {
         try {
             if (currentView.type === 'add') {
                 const res = await createHsn(data);
                 if (res.error) throw new Error(res.payload || res.error.message || 'Failed to create');
                 showToast('HSN record created successfully');
+
+                const searchParams = new URLSearchParams(location.search);
+                const returnTo = searchParams.get('returnTo') || searchParams.get('redirect');
+                if (returnTo) {
+                    const newId = res.payload?.id || res.payload?.data?.id || res.id;
+                    const newCode = res.payload?.code || res.payload?.data?.code || res.code || data.code;
+                    const newType = res.payload?.type || data.type;
+                    const newTaxRate = res.payload?.taxRate !== undefined ? res.payload.taxRate : data.taxRate;
+                    if (newId) sessionStorage.setItem('newly_created_hsn_id', String(newId));
+                    if (newCode) sessionStorage.setItem('newly_created_hsn_code', String(newCode));
+                    if (newTaxRate !== undefined) sessionStorage.setItem('newly_created_hsn_tax_rate', String(newTaxRate));
+                    const sep = returnTo.includes('?') ? '&' : '?';
+                    const target = `${returnTo}${sep}newHsnId=${newId || ''}&newHsnCode=${encodeURIComponent(newCode || '')}&newHsnType=${encodeURIComponent(newType || '')}&newHsnTaxRate=${newTaxRate ?? ''}`;
+                    navigate(target, { replace: true });
+                    return;
+                }
             } else if (currentView.type === 'edit' && id) {
                 const res = await updateHsn(id, data);
                 if (res.error) throw new Error(res.payload || res.error.message || 'Failed to update');
                 showToast('HSN record updated successfully');
+                const searchParams = new URLSearchParams(location.search);
+                const returnTo = searchParams.get('returnTo') || searchParams.get('redirect');
+                if (returnTo) {
+                    navigate(returnTo, { replace: true });
+                    return;
+                }
             }
             navigate('/seller/masters/hsn-master');
         } catch (error) {
@@ -660,14 +690,14 @@ const HSNMasterPage = () => {
             ) : currentView.type === 'view' ? (
                 <ViewHSN
                     initialData={currentView.data}
-                    onBack={() => navigate('/seller/masters/hsn-master')}
+                    onBack={handleBack}
                     onEdit={(record) => navigate(`/seller/masters/hsn-master/edit/${record.id}`)}
                 />
             ) : (
                 <AddEditHSNForm
                     initialData={currentView.data}
                     mode={currentView.type}
-                    onBack={() => navigate('/seller/masters/hsn-master')}
+                    onBack={handleBack}
                     onSubmit={handleFormSubmit}
                 />
             )}

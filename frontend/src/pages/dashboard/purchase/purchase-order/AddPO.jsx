@@ -27,6 +27,12 @@ import { useTranslation } from 'react-i18next';
 import { determinePurchaseGst } from '@/utils/gstUtils';
 import { toDisplayDate, toIsoDate, isValidDDMMYYYY } from '@/utils/dateUtils';
 import DateInput from '@/components/common/DateInput';
+import AddCostCentreModal from '@/components/common/AddCostCentreModal';
+import CostCentreSelect from '@/components/common/CostCentreSelect';
+import VerticalSelect from '@/components/common/VerticalSelect';
+import OwnerSelect from '@/components/common/OwnerSelect';
+import AddOwnerModal from '@/components/common/AddOwnerModal';
+import { doesEmployeeMatchVertical } from '@/utils/verticalUtils';
 
 // Mock data removed in favor of API calls
 
@@ -59,10 +65,55 @@ const AddPO = () => {
         credit_days: '',
         creation_date: toDisplayDate(new Date()),
         expiry_date: '',
+        cost_centre_id: '',
+        department_id: '',
+        owner_id: '',
     });
+
+    const [costCentres, setCostCentres] = useState([]);
+    const [departments, setDepartments] = useState([]);
+    const [employees, setEmployees] = useState([]);
+    const [isAddCostCentreModalOpen, setIsAddCostCentreModalOpen] = useState(false);
+    const [isAddOwnerModalOpen, setIsAddOwnerModalOpen] = useState(false);
+
+    const selectedVertical = useMemo(() => {
+        return departments.find(d => String(d.id) === String(formData.department_id));
+    }, [departments, formData.department_id]);
+
+    const filteredEmployees = useMemo(() => {
+        if (!formData.department_id || !selectedVertical) return [];
+        return employees.filter(emp => doesEmployeeMatchVertical(emp, selectedVertical));
+    }, [employees, formData.department_id, selectedVertical]);
+
+    const handleVerticalChange = (valOrEvent) => {
+        const newVerticalId = typeof valOrEvent === 'object' && valOrEvent?.target
+            ? valOrEvent.target.value
+            : (valOrEvent ? String(valOrEvent) : '');
+        setFormData(prev => {
+            const newVertObj = departments.find(d => String(d.id) === String(newVerticalId));
+            const currentOwner = employees.find(emp => String(emp.id) === String(prev.owner_id));
+            const keepOwner = Boolean(currentOwner && newVertObj && doesEmployeeMatchVertical(currentOwner, newVertObj));
+            return {
+                ...prev,
+                department_id: newVerticalId,
+                owner_id: keepOwner ? prev.owner_id : ''
+            };
+        });
+        if (errors.department_id) setErrors(prev => ({ ...prev, department_id: '' }));
+    };
+
+    useEffect(() => {
+        if (!selectedVertical || !formData.owner_id || employees.length === 0) return;
+        const isValidForVertical = filteredEmployees.some(emp => String(emp.id) === String(formData.owner_id));
+        const existsInActive = employees.some(emp => String(emp.id) === String(formData.owner_id));
+        if (existsInActive && !isValidForVertical) {
+            setFormData(prev => ({ ...prev, owner_id: '' }));
+        }
+    }, [selectedVertical, filteredEmployees, employees, formData.owner_id]);
 
     const [errors, setErrors] = useState({});
     const [isRestoringDraft, setIsRestoringDraft] = useState(false);
+    const didRestoreDraftRef = useRef(false);
     const [businessProfile, setBusinessProfile] = useState(null);
 
     const [items, setItems] = useState([
@@ -112,10 +163,62 @@ const AddPO = () => {
                 const fetchedSuppliers = response.data || [];
                 setSuppliers(fetchedSuppliers);
 
-                // 🛠️ Selective Draft Recovery: Only restore if explicitly requested via URL
+                // Fetch Master Dropdowns
+                let activeDeptsList = [];
+                let activeEmpsList = [];
+                try {
+                    const [ccRes, deptRes, empRes] = await Promise.all([
+                        axiosInstance.get('/masters/cost-centre-master'),
+                        axiosInstance.get('/masters/department-master'),
+                        axiosInstance.get('/masters/employee-master'),
+                    ]);
+                    const ccList = Array.isArray(ccRes.data) ? ccRes.data : (Array.isArray(ccRes.data?.data) ? ccRes.data.data : []);
+                    const deptList = Array.isArray(deptRes.data) ? deptRes.data : (Array.isArray(deptRes.data?.data) ? deptRes.data.data : []);
+                    const empList = Array.isArray(empRes.data) ? empRes.data : (Array.isArray(empRes.data?.data) ? empRes.data.data : []);
+                    activeDeptsList = deptList.filter(d => d.status === 'ACTIVE' || !d.status);
+                    activeEmpsList = empList.filter(e => e.status === 'ACTIVE' || !e.status);
+                    setCostCentres(ccList.filter(c => c.status === 'ACTIVE' || !c.status));
+                    setDepartments(activeDeptsList);
+                    setEmployees(activeEmpsList);
+
+                    // Selective Draft Recovery checks BEFORE auto-defaulting
+                    const urlParamsCheck = new URLSearchParams(window.location.search);
+                    const hasRestoreSignal =
+                        urlParamsCheck.get('restore') === 'true' ||
+                        !!urlParamsCheck.get('newCustomerId') ||
+                        !!urlParamsCheck.get('newCostCentreId') ||
+                        !!urlParamsCheck.get('newDepartmentId') ||
+                        !!urlParamsCheck.get('newOwnerId');
+
+                    // Default Vertical & Owner to logged-in user if fresh
+                    if (!isEditMode && !hasRestoreSignal) {
+                        const loggedUser = JSON.parse(localStorage.getItem('user') || '{}');
+                        const matchedEmp = activeEmpsList.find(e => 
+                            (loggedUser.id && e.userId === loggedUser.id) ||
+                            (loggedUser.name && e.name?.toLowerCase() === loggedUser.name?.toLowerCase()) ||
+                            (loggedUser.email && (e.personalEmail === loggedUser.email || e.companyEmail === loggedUser.email))
+                        );
+                        if (matchedEmp) {
+                            const matchedVert = activeDeptsList.find(d => doesEmployeeMatchVertical(matchedEmp, d));
+                            setFormData(prev => ({
+                                ...prev,
+                                department_id: prev.department_id || (matchedVert ? String(matchedVert.id) : ''),
+                                owner_id: prev.owner_id || (matchedVert ? String(matchedEmp.id) : '')
+                            }));
+                        }
+                    }
+                } catch (err) {
+                    console.error("Error fetching master dropdowns:", err);
+                }
+
+                // Selective Draft Recovery: Only restore if explicitly requested via URL
                 const urlParams = new URLSearchParams(window.location.search);
                 const newCustomerId = urlParams.get('newCustomerId');
-                const isExplicitRestore = urlParams.get('restore') === 'true' || !!newCustomerId;
+                const newCostCentreId = urlParams.get('newCostCentreId') || sessionStorage.getItem('newly_created_cost_centre_id');
+                const newDepartmentId = urlParams.get('newDepartmentId') || sessionStorage.getItem('newly_created_department_id');
+                const newOwnerId = urlParams.get('newOwnerId') || sessionStorage.getItem('newly_created_employee_id');
+                const newOwnerVertical = urlParams.get('newOwnerVertical') || sessionStorage.getItem('newly_created_employee_vertical');
+                const isExplicitRestore = urlParams.get('restore') === 'true' || !!newCustomerId || !!newCostCentreId || !!newDepartmentId || !!newOwnerId;
 
                 const draftStr = sessionStorage.getItem('add_po_draft');
                 if (draftStr && isExplicitRestore) {
@@ -123,6 +226,40 @@ const AddPO = () => {
                         const draft = JSON.parse(draftStr);
                         let restoredFormData = draft.formData;
                         let restoredItems = draft.items;
+
+                        if (newCostCentreId) {
+                            restoredFormData = {
+                                ...restoredFormData,
+                                cost_centre_id: String(newCostCentreId)
+                            };
+                        }
+
+                        if (newDepartmentId) {
+                            restoredFormData = {
+                                ...restoredFormData,
+                                department_id: String(newDepartmentId),
+                                owner_id: ''
+                            };
+                        }
+
+                        if (newOwnerId) {
+                            const newEmpObj = activeEmpsList.find(e => String(e.id) === String(newOwnerId));
+                            const empVerticalName = newOwnerVertical || newEmpObj?.department || '';
+                            let targetDeptId = restoredFormData.department_id;
+                            if (empVerticalName) {
+                                const matchedVert = activeDeptsList.find(d =>
+                                    doesEmployeeMatchVertical({ department: empVerticalName }, d)
+                                );
+                                if (matchedVert && (!targetDeptId || String(targetDeptId) !== String(matchedVert.id))) {
+                                    targetDeptId = String(matchedVert.id);
+                                }
+                            }
+                            restoredFormData = {
+                                ...restoredFormData,
+                                department_id: targetDeptId,
+                                owner_id: String(newOwnerId)
+                            };
+                        }
 
                         // 1. Detect New Supplier
                         const oldSupplierIdsStr = sessionStorage.getItem('add_po_supplier_ids');
@@ -185,6 +322,7 @@ const AddPO = () => {
                             }
                         }
 
+                        didRestoreDraftRef.current = true;
                         setFormData(restoredFormData);
                         setItems(restoredItems);
                         setSupplierSearch(restoredFormData.supplier_name || '');
@@ -194,6 +332,13 @@ const AddPO = () => {
                     } finally {
                         sessionStorage.removeItem('add_po_supplier_ids');
                         sessionStorage.removeItem('add_po_product_ids');
+                        sessionStorage.removeItem('newly_created_department_id');
+                        sessionStorage.removeItem('newly_created_employee_id');
+                        sessionStorage.removeItem('newly_created_employee_vertical');
+                        const cleanParams = new URLSearchParams(window.location.search);
+                        ['restore', 'newDepartmentId', 'newOwnerId', 'newOwnerVertical'].forEach((k) => cleanParams.delete(k));
+                        const qs = cleanParams.toString();
+                        window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
                     }
                 } else if (draftStr && !isExplicitRestore && !isEditMode) {
                     // If we found a draft but we're starting fresh, clear it to avoid confusion
@@ -231,6 +376,7 @@ const AddPO = () => {
             const isRestoring = isRestoringDraft || urlParams.get('restore') === 'true';
 
             if (isEditMode) {
+                if (didRestoreDraftRef.current || isRestoring) return;
                 try {
                     const poToEdit = await purchaseOrderService.getPurchaseOrderById(id);
                     if (poToEdit) {
@@ -249,6 +395,9 @@ const AddPO = () => {
                             credit_days: poToEdit.creditDays,
                             creation_date: poToEdit.poCreationDate ? toDisplayDate(poToEdit.poCreationDate) : formData.creation_date,
                             expiry_date: poToEdit.expiryDate ? toDisplayDate(poToEdit.expiryDate) : '',
+                            cost_centre_id: poToEdit.costCentreId || '',
+                            department_id: poToEdit.departmentId || '',
+                            owner_id: poToEdit.ownerId || '',
                         });
                         setSupplierSearch(poToEdit.supplierName);
                         if (poToEdit.items) {
@@ -666,6 +815,9 @@ const AddPO = () => {
         }
 
         if (!formData.po_number) newErrors.po_number = "PO number is required";
+        if (!formData.cost_centre_id) newErrors.cost_centre_id = "Cost Centre is required";
+        if (!formData.department_id) newErrors.department_id = "Vertical is required";
+        if (!formData.owner_id) newErrors.owner_id = "Owner is required";
 
         if (!formData.expiry_date) {
             newErrors.expiry_date = "Expiry date is required";
@@ -743,6 +895,9 @@ const AddPO = () => {
             poNumber: formData.po_number,
             poCreationDate: toIsoDate(formData.creation_date),
             expiryDate: toIsoDate(formData.expiry_date),
+            costCentreId: formData.cost_centre_id ? Number(formData.cost_centre_id) : undefined,
+            departmentId: formData.department_id ? Number(formData.department_id) : undefined,
+            ownerId: formData.owner_id ? Number(formData.owner_id) : undefined,
             items: items.filter(item => item.product_name).map(item => ({
                 productId: item.product_id,
                 productCode: item.product_code,
@@ -1034,6 +1189,47 @@ const AddPO = () => {
                             />
                             {errors.gst_number && <p className="text-red-500 text-[12px] mt-1 font-medium italic">*{errors.gst_number}</p>}
                         </div>
+
+                        {/* Cost Centre * (Right-hand slot next to GST Number) */}
+                        <CostCentreSelect
+                            value={formData.cost_centre_id}
+                            onChange={(val) => {
+                                setFormData(prev => ({ ...prev, cost_centre_id: val }));
+                                if (errors.cost_centre_id) setErrors(prev => ({ ...prev, cost_centre_id: '' }));
+                            }}
+                            costCentres={costCentres}
+                            onCostCentreCreated={(newCC) => {
+                                setCostCentres(prev => [...prev, newCC]);
+                                setFormData(prev => ({ ...prev, cost_centre_id: String(newCC.id) }));
+                                if (errors.cost_centre_id) setErrors(prev => ({ ...prev, cost_centre_id: '' }));
+                            }}
+                            onSaveDraft={() => sessionStorage.setItem('add_po_draft', JSON.stringify({ formData, items }))}
+                            error={errors.cost_centre_id}
+                        />
+
+                        {/* Row 5: Vertical * (Left) */}
+                        <VerticalSelect
+                            value={formData.department_id}
+                            onChange={(val) => handleVerticalChange(val)}
+                            departments={departments}
+                            onSaveDraft={() => sessionStorage.setItem('add_po_draft', JSON.stringify({ formData, items }))}
+                            error={errors.department_id}
+                        />
+
+                        {/* Row 5: Owner * (Right) */}
+                        <OwnerSelect
+                            value={formData.owner_id}
+                            onChange={(val) => {
+                                setFormData(prev => ({ ...prev, owner_id: val }));
+                                if (errors.owner_id) setErrors(prev => ({ ...prev, owner_id: '' }));
+                            }}
+                            employees={filteredEmployees}
+                            allEmployees={employees}
+                            selectedVertical={selectedVertical}
+                            hasVertical={Boolean(formData.department_id)}
+                            onSaveDraft={() => sessionStorage.setItem('add_po_draft', JSON.stringify({ formData, items }))}
+                            error={errors.owner_id}
+                        />
                     </div>
                 </div>
 
@@ -1543,6 +1739,24 @@ const AddPO = () => {
                                         {errors.expiry_date}
                                     </li>
                                 )}
+                                {errors.cost_centre_id && (
+                                    <li className="text-[13.5px] font-bold text-red-700 flex items-center gap-2.5 bg-red-50/60 px-3.5 py-2.5 rounded-xl border border-red-100/80">
+                                        <span className="w-2 h-2 bg-red-500 rounded-full shrink-0"></span>
+                                        Cost Centre is required
+                                    </li>
+                                )}
+                                {errors.department_id && (
+                                    <li className="text-[13.5px] font-bold text-red-700 flex items-center gap-2.5 bg-red-50/60 px-3.5 py-2.5 rounded-xl border border-red-100/80">
+                                        <span className="w-2 h-2 bg-red-500 rounded-full shrink-0"></span>
+                                        Vertical is required
+                                    </li>
+                                )}
+                                {errors.owner_id && (
+                                    <li className="text-[13.5px] font-bold text-red-700 flex items-center gap-2.5 bg-red-50/60 px-3.5 py-2.5 rounded-xl border border-red-100/80">
+                                        <span className="w-2 h-2 bg-red-500 rounded-full shrink-0"></span>
+                                        Owner is required
+                                    </li>
+                                )}
                                 {errors.items && (
                                     <li className="text-[13.5px] font-bold text-red-700 flex items-center gap-2.5 bg-red-50/60 px-3.5 py-2.5 rounded-xl border border-red-100/80">
                                         <span className="w-2 h-2 bg-red-500 rounded-full shrink-0"></span>
@@ -1568,6 +1782,19 @@ const AddPO = () => {
                     </div>
                 </div>
             )}
+
+            {/* Quick Add Modals */}
+            <AddOwnerModal
+                isOpen={isAddOwnerModalOpen}
+                onClose={() => setIsAddOwnerModalOpen(false)}
+                defaultVertical={selectedVertical}
+                verticalList={departments}
+                onSuccess={(newEmp) => {
+                    setEmployees(prev => [newEmp, ...prev]);
+                    setFormData(prev => ({ ...prev, owner_id: String(newEmp.id) }));
+                    if (errors.owner_id) setErrors(prev => ({ ...prev, owner_id: '' }));
+                }}
+            />
         </div>
     );
 };

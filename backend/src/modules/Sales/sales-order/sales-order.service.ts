@@ -375,6 +375,9 @@ export class SalesOrderService {
                         customerPoFile: uploadedFilePath || null,
                         gstNumber: customer.gstNumber || createDto.gstNo || '',
                         panNumber: customer.panNumber || createDto.panNo || '',
+                        costCentreId: createDto.costCentreId ? Number(createDto.costCentreId) : undefined,
+                        departmentId: createDto.departmentId ? Number(createDto.departmentId) : undefined,
+                        salespersonId: createDto.salespersonId ? Number(createDto.salespersonId) : undefined,
                         totalAmount,
                         taxAmount: totalTaxAmount,
                         grandTotal,
@@ -454,6 +457,9 @@ export class SalesOrderService {
             where,
             include: {
                 items: true,
+                costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+                department: { select: { id: true, departmentName: true, prefix: true } },
+                salesperson: { select: { id: true, name: true, employeeCode: true } },
                 salesChallans: {
                     where: { status: { not: 'DELETED' } },
                     include: { items: true }
@@ -472,6 +478,9 @@ export class SalesOrderService {
             where: { id, userId },
             include: {
                 items: true,
+                costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+                department: { select: { id: true, departmentName: true, prefix: true } },
+                salesperson: { select: { id: true, name: true, employeeCode: true } },
                 salesChallans: {
                     where: { status: { not: 'DELETED' } },
                     include: { items: true }
@@ -557,6 +566,9 @@ export class SalesOrderService {
                 soNumber: updateDto.soNumber ?? so.soNumber,
                 soCreationDate: so.soCreationDate,
                 customerType: updateDto.customerType ?? so.customerType,
+                costCentreId: so.costCentreId || (updateDto.costCentreId ? Number(updateDto.costCentreId) : undefined),
+                departmentId: so.departmentId || (updateDto.departmentId ? Number(updateDto.departmentId) : undefined),
+                salespersonId: so.salespersonId || (updateDto.salespersonId ? Number(updateDto.salespersonId) : undefined),
             };
 
             if (updateDto.customerId) {

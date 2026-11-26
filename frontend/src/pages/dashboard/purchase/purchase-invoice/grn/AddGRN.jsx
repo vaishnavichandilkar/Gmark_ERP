@@ -43,6 +43,9 @@ const AddGRN = () => {
         po_id: '',
         po_number: '',
         po_date: '', // Track PO date for constraints
+        cost_centre_id: '',
+        department_id: '',
+        owner_id: '',
         attachment: null
     });
 
@@ -97,7 +100,15 @@ const AddGRN = () => {
                     gstNumber: profileRes?.gstNumber
                 });
 
-                if (isEditMode) {
+                const urlParams = new URLSearchParams(window.location.search);
+                const newCustomerId = urlParams.get('newCustomerId');
+                const newCostCentreId = urlParams.get('newCostCentreId') || sessionStorage.getItem('newly_created_cost_centre_id');
+                const newDepartmentId = urlParams.get('newDepartmentId') || sessionStorage.getItem('newly_created_department_id');
+                const newOwnerId = urlParams.get('newOwnerId') || sessionStorage.getItem('newly_created_employee_id');
+                const isExplicitRestore = urlParams.get('restore') === 'true' || !!newCustomerId || !!newCostCentreId || !!newDepartmentId || !!newOwnerId;
+                const draftStr = sessionStorage.getItem('add_grn_draft');
+
+                if (isEditMode && !(isExplicitRestore && draftStr)) {
                     const grn = await grnService.getGRNById(id);
                     const suppState = grn.supplierState || ""; // Might need to fetch from supplier list if not in GRN object
                     
@@ -117,6 +128,9 @@ const AddGRN = () => {
                         po_id: grn.poId || '',
                         po_number: grn.poNumber || '',
                         po_date: grn.poDate?.split('T')[0] || '', // Load PO date if exists
+                        cost_centre_id: grn.costCentreId?.toString() || '',
+                        department_id: grn.departmentId?.toString() || '',
+                        owner_id: grn.ownerId?.toString() || '',
                         gst_no: grn.gstNumber || grn.gstNo || "",
                         supplier_state: suppState
                     });
@@ -180,18 +194,35 @@ const AddGRN = () => {
                         }));
                     }
 
-                    // Check for Draft Restore
-                    const urlParams = new URLSearchParams(window.location.search);
-                    const newCustomerId = urlParams.get('newCustomerId');
-                    const isExplicitRestore = urlParams.get('restore') === 'true' || !!newCustomerId;
-
-                    const draftStr = sessionStorage.getItem('add_grn_draft');
+                    // Check for Draft Restore (Add mode or Edit mode returning from master add)
                     if (draftStr && isExplicitRestore) {
                         try {
                             const draft = JSON.parse(draftStr);
                             let restoredFormData = draft.formData;
                             let restoredItems = draft.items;
                             let restoredExpenses = draft.expenses || [];
+
+                            if (newCostCentreId) {
+                                restoredFormData = {
+                                    ...restoredFormData,
+                                    cost_centre_id: String(newCostCentreId)
+                                };
+                            }
+
+                            if (newDepartmentId) {
+                                restoredFormData = {
+                                    ...restoredFormData,
+                                    department_id: String(newDepartmentId),
+                                    owner_id: ''
+                                };
+                            }
+
+                            if (newOwnerId) {
+                                restoredFormData = {
+                                    ...restoredFormData,
+                                    owner_id: String(newOwnerId)
+                                };
+                            }
 
                             const oldSupplierIdsStr = sessionStorage.getItem('add_grn_supplier_ids');
                             const fetchedSuppliers = suppRes || [];
@@ -258,9 +289,38 @@ const AddGRN = () => {
                         } finally {
                             sessionStorage.removeItem('add_grn_supplier_ids');
                             sessionStorage.removeItem('add_grn_product_ids');
+                            sessionStorage.removeItem('newly_created_department_id');
+                            sessionStorage.removeItem('newly_created_employee_id');
+                            sessionStorage.removeItem('newly_created_employee_vertical');
+                            const cleanParams = new URLSearchParams(window.location.search);
+                            ['restore', 'newDepartmentId', 'newOwnerId', 'newOwnerVertical'].forEach((k) => cleanParams.delete(k));
+                            const qs = cleanParams.toString();
+                            window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
                         }
                     } else if (draftStr) {
                         sessionStorage.removeItem('add_grn_draft');
+                    }
+                }
+                if (isEditMode && draftStr && isExplicitRestore) {
+                    try {
+                        const draft = JSON.parse(draftStr);
+                        let restoredFormData = draft.formData;
+                        if (newCostCentreId) restoredFormData = { ...restoredFormData, cost_centre_id: String(newCostCentreId) };
+                        if (newDepartmentId) restoredFormData = { ...restoredFormData, department_id: String(newDepartmentId), owner_id: '' };
+                        if (newOwnerId) restoredFormData = { ...restoredFormData, owner_id: String(newOwnerId) };
+                        setFormData(restoredFormData);
+                        if (draft.items) setItems(draft.items);
+                        if (draft.expenses) setExpenses(draft.expenses);
+                    } catch (e) {
+                        console.error('Edit draft restore failed:', e);
+                    } finally {
+                        sessionStorage.removeItem('newly_created_department_id');
+                        sessionStorage.removeItem('newly_created_employee_id');
+                        sessionStorage.removeItem('newly_created_employee_vertical');
+                        const cleanParams = new URLSearchParams(window.location.search);
+                        ['restore', 'newDepartmentId', 'newOwnerId', 'newOwnerVertical'].forEach((k) => cleanParams.delete(k));
+                        const qs = cleanParams.toString();
+                        window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
                     }
                 }
             } catch (error) {
@@ -351,13 +411,20 @@ const AddGRN = () => {
 
         try {
             const poDetails = await purchaseOrderService.getPurchaseOrderById(poId);
-            setFormData(prev => ({ 
-                ...prev, 
-                po_id: poDetails.id, 
-                po_number: poDetails.poNumber,
-                po_date: poDetails.poCreationDate?.split('T')[0] || '',
-                credit_days: poDetails.creditDays !== undefined && poDetails.creditDays !== null ? poDetails.creditDays : (prev.credit_days || 0)
-            }));
+            setFormData(prev => {
+                const nextDeptId = poDetails.departmentId ? String(poDetails.departmentId) : (prev.department_id || '');
+                const deptChanged = Boolean(poDetails.departmentId && String(poDetails.departmentId) !== String(prev.department_id || ''));
+                return { 
+                    ...prev, 
+                    po_id: poDetails.id, 
+                    po_number: poDetails.poNumber,
+                    po_date: poDetails.poCreationDate?.split('T')[0] || '',
+                    cost_centre_id: poDetails.costCentreId ? String(poDetails.costCentreId) : (prev.cost_centre_id || ''),
+                    department_id: nextDeptId,
+                    owner_id: poDetails.ownerId ? String(poDetails.ownerId) : (deptChanged ? '' : (prev.owner_id || '')),
+                    credit_days: poDetails.creditDays !== undefined && poDetails.creditDays !== null ? poDetails.creditDays : (prev.credit_days || 0)
+                };
+            });
 
             const poItems = await Promise.all(poDetails.items.map(async (item) => {
                 const qty = item.quantity || 0;
@@ -410,6 +477,9 @@ const AddGRN = () => {
         if (!formData.address) newErrors.address = "Address is required";
         if (formData.credit_days === "" || formData.credit_days === undefined) newErrors.credit_days = "Credit days is required";
         if (!formData.supplier_challan_number) newErrors.supplier_challan_number = "Challan number is required";
+        if (!formData.cost_centre_id) newErrors.cost_centre_id = "Cost centre is required";
+        if (!formData.department_id) newErrors.department_id = "Vertical is required";
+        if (!formData.owner_id) newErrors.owner_id = "Owner is required";
 
         const supplier = suppliers.find(s => String(s.id) === String(formData.supplier_id));
         if (supplier) {
@@ -478,6 +548,12 @@ const AddGRN = () => {
                 toast.error(newErrors.supplier_name);
             } else if (newErrors.supplier_challan_number) {
                 toast.error(newErrors.supplier_challan_number);
+            } else if (newErrors.cost_centre_id) {
+                toast.error(newErrors.cost_centre_id);
+            } else if (newErrors.department_id) {
+                toast.error(newErrors.department_id);
+            } else if (newErrors.owner_id) {
+                toast.error(newErrors.owner_id);
             } else if (newErrors.credit_days) {
                 toast.error(newErrors.credit_days);
             } else if (newErrors.items) {
@@ -564,6 +640,9 @@ const AddGRN = () => {
                 creditDays: parseInt(formData.credit_days),
                 poId: formData.po_id ? parseInt(formData.po_id) : undefined,
                 poNumber: formData.po_number || undefined,
+                costCentreId: formData.cost_centre_id ? parseInt(formData.cost_centre_id) : undefined,
+                departmentId: formData.department_id ? parseInt(formData.department_id) : undefined,
+                ownerId: formData.owner_id ? parseInt(formData.owner_id) : undefined,
                 gstNumber: formData.gst_no,
                 isRcm: false,
                 items: validItems.map(i => ({
@@ -672,8 +751,10 @@ const AddGRN = () => {
                                 suppliers={suppliers}
                                 pos={pos}
                                 errors={errors}
+                                setErrors={setErrors}
                                 challanDateRef={challanDateRef}
                                 onAddSupplier={handleAddNewSupplier}
+                                onSaveDraft={() => sessionStorage.setItem('add_grn_draft', JSON.stringify({ formData, items, expenses }))}
                                 minDate={minDate}
                                 maxDate={today}
                             />

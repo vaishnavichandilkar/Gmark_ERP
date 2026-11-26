@@ -112,6 +112,15 @@ export class CreateChallanDto {
   @ApiPropertyOptional()
   soNumber?: string;
 
+  @ApiPropertyOptional()
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  salespersonId?: number;
+
   @ApiProperty()
   bookingDate: string;
 
@@ -158,6 +167,15 @@ export class UpdateChallanDto {
 
   @ApiPropertyOptional()
   soNumber?: string;
+
+  @ApiPropertyOptional()
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  salespersonId?: number;
 
   @ApiPropertyOptional({ type: [ChallanProductDto] })
   items?: ChallanProductDto[];

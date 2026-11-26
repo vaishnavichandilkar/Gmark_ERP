@@ -121,6 +121,15 @@ export class CreateGrnDto {
   @ApiPropertyOptional()
   poNumber?: string;
 
+  @ApiPropertyOptional()
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  ownerId?: number;
+
   @ApiProperty()
   bookingDate: string;
 
@@ -170,6 +179,15 @@ export class UpdateGrnDto {
 
   @ApiPropertyOptional()
   poNumber?: string;
+
+  @ApiPropertyOptional()
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  ownerId?: number;
 
   @ApiPropertyOptional({ type: [GrnProductDto] })
   items?: GrnProductDto[];

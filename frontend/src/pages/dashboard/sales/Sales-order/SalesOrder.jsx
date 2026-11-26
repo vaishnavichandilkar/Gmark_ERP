@@ -284,6 +284,9 @@ const SalesOrder = () => {
           let fieldVal = "";
           if (key === 'soNo') fieldVal = so.soNumber || "";
           else if (key === 'customerName') fieldVal = so.customerName || "";
+          else if (key === 'costCentre') fieldVal = so.costCentre?.costCentreName || "";
+          else if (key === 'department') fieldVal = so.department?.departmentName || "";
+          else if (key === 'salesperson') fieldVal = so.salesperson?.name || "";
           else if (key === 'customerType') fieldVal = so.customerType || "Retail";
           else if (key === 'customerPoNumber') fieldVal = so.customerPoNumber || "";
           else if (key === 'poDate') fieldVal = so.poDate ? formatDate(so.poDate) : "";
@@ -711,7 +714,9 @@ const SalesOrder = () => {
             <thead>
               <tr className="bg-emerald-900 text-white font-bold text-[15px] uppercase">
                 {[
-                  t('common:sr_no', 'SR NO'), t('modules:soNo'), t('modules:customerName'), t('modules:customer_type'), t('modules:customerPoNumber'), 
+                  t('common:sr_no', 'SR NO'), t('modules:soNo'), t('modules:customerName'),
+                  'COST CENTRE', 'VERTICAL', 'SALESPERSON',
+                  t('modules:customer_type'), t('modules:customerPoNumber'), 
                   t('modules:customerPoDate'), t('modules:customerPoExpDate'), t('modules:creation_date'), t('modules:so_expiry_date', 'SO Expiry Date'), 
                   t('modules:gst_no'), t('modules:credit_days'), t('modules:taxable_amount_col', 'Taxable Amount'), t('modules:tax_amount_col', 'Tax Amount'), 
                   t('modules:total_amount_col', 'Total Amount'), t('common:status'), t('common:action')
@@ -724,6 +729,9 @@ const SalesOrder = () => {
                   { key: 'srNo', noSearch: true },
                   { key: 'soNo', placeholder: 'SO No' },
                   { key: 'customerName', placeholder: 'Name' },
+                  { key: 'costCentre', placeholder: 'Cost Centre' },
+                  { key: 'department', placeholder: 'Vertical' },
+                  { key: 'salesperson', placeholder: 'Salesperson' },
                   { key: 'customerType', placeholder: 'Type' },
                   { key: 'customerPoNumber', placeholder: 'PO No' },
                   { key: 'poDate', placeholder: 'PO Date' },
@@ -767,7 +775,7 @@ const SalesOrder = () => {
                   <>
                     {/* Page Total Row */}
                     <tr className="border-b border-[#E2E8F0] bg-gray-50/90 font-bold text-[13px] text-[#334155]">
-                      <td colSpan="11" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
+                      <td colSpan="14" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
                       <td className="px-6 py-3.5 text-center font-bold text-[#111827]">₹{pageTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="px-6 py-3.5 text-center font-bold text-[#111827]">₹{pageTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="px-6 py-3.5 text-left font-extrabold text-[#073318]">₹{pageTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -775,7 +783,7 @@ const SalesOrder = () => {
                     </tr>
                     {/* Grand Total Row */}
                     <tr className="bg-[#E6F4EA] font-extrabold text-[#064E3B] border-b border-[#A7F3D0] text-[13px]">
-                      <td colSpan="11" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
+                      <td colSpan="14" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
                       <td className="px-6 py-3.5 text-center font-extrabold text-emerald-900">₹{grandTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="px-6 py-3.5 text-center font-extrabold text-emerald-900">₹{grandTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="px-6 py-3.5 text-left font-black text-emerald-950">₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -790,6 +798,9 @@ const SalesOrder = () => {
                     <td className="px-6 py-5 text-center font-bold text-gray-500">{(currentPage - 1) * itemsPerPage + idx + 1}</td>
                     <td className="px-6 py-5 font-bold">{so.soNumber}</td>
                     <td className="px-6 py-5 font-bold capitalize lowercase">{so.customerName}</td>
+                    <td className="px-6 py-5 font-bold text-gray-700">{so.costCentre?.costCentreName || '-'}</td>
+                    <td className="px-6 py-5 font-bold text-gray-700">{so.department?.departmentName || '-'}</td>
+                    <td className="px-6 py-5 font-bold text-gray-700">{so.salesperson?.name || '-'}</td>
                     <td className="px-6 py-5 font-bold capitalize lowercase text-[#6B7280]">{so.customerType || 'Retail'}</td>
                     <td className="px-6 py-5 font-bold text-[#4B5563]">{getDisplayCustomerPoNumber(so.customerPoNumber, so.soNumber)}</td>
                     <td className="px-6 py-5 font-bold text-[#4B5563]">{so.poDate ? formatDate(so.poDate) : '-'}</td>

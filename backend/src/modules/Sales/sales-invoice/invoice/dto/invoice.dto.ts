@@ -230,6 +230,21 @@ export class CreateSalesInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => SalesInvoiceExpenseDto)
   expenses?: SalesInvoiceExpenseDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  salespersonId?: number;
 }
 
 export class UpdateSalesInvoiceDto {
@@ -324,4 +339,19 @@ export class UpdateSalesInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => SalesInvoiceExpenseDto)
   expenses?: SalesInvoiceExpenseDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  salespersonId?: number;
 }

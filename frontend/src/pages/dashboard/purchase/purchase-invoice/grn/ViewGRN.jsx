@@ -128,6 +128,8 @@ const ViewGRN = () => {
                         <InfoTableRow label1={t('modules:supplier_address', 'Supplier Address') + ":"} value1={grn.address} label2={t('modules:po_number', 'PO Number') + ":"} value2={grn.poNumber} />
                         <InfoTableRow label1={t('modules:supplier_challan_no', 'Supplier Challan No') + ":"} value1={grn.challanNumber} label2={t('modules:booking_date', 'Booking Date') + ":"} value2={formatDate(grn.bookingDate)} />
                         <InfoTableRow label1={t('modules:challan_date', 'Challan Date') + ":"} value1={formatDate(grn.grnDate)} label2={t('modules:gst_number_col') + ":"} value2={grn.gstNumber} />
+                        <InfoTableRow label1={'Cost Centre:'} value1={grn.costCentre?.costCentreName || '-'} label2={'Vertical:'} value2={grn.department?.departmentName || '-'} />
+                        <InfoTableRow label1={'Owner:'} value1={grn.owner?.name ? `${grn.owner.name}${grn.owner.employeeCode ? ` (${grn.owner.employeeCode})` : ''}` : '-'} label2={''} value2={''} />
                     </div>
                 </div>
 

@@ -257,6 +257,9 @@ const PurchaseOrder = () => {
           else if (key === 'poCreationDate') fieldVal = formatDate(po.poCreationDate) || "";
           else if (key === 'expiryDate') fieldVal = formatDate(po.expiryDate) || "";
           else if (key === 'gstNumber') fieldVal = po.gstNumber || "";
+          else if (key === 'costCentre') fieldVal = po.costCentre?.costCentreName || "";
+          else if (key === 'department') fieldVal = po.department?.departmentName || "";
+          else if (key === 'owner') fieldVal = po.owner?.name || "";
           else if (key === 'creditDays') fieldVal = (po.creditDays || 0).toString();
           else if (key === 'taxableAmount') fieldVal = (po.taxableAmount || 0).toFixed(2);
           else if (key === 'taxAmount') fieldVal = (po.taxAmount || 0).toFixed(2);
@@ -509,7 +512,9 @@ const PurchaseOrder = () => {
             <thead>
               <tr className="bg-emerald-900 text-white font-bold text-[15px]">
                 {[
-                  t('common:sr_no', 'SR NO'), t('modules:po_no'), t('modules:supplier_name'), t('modules:creation_date'),
+                  t('common:sr_no', 'SR NO'), t('modules:po_no'), t('modules:supplier_name'),
+                  'COST CENTRE', 'VERTICAL', 'OWNER',
+                  t('modules:creation_date'),
                   t('modules:po_expiry_date', 'PO Expiry Date'), t('modules:gst_number_col'), t('modules:credit_days_col'),
                   t('modules:taxable_amount_col', 'Taxable Amount'), t('modules:tax_amount_col', 'Tax Amount'), t('modules:total_amount_col', 'Total Amount'), t('common:status'), t('common:action')
                 ].map(h => (
@@ -521,6 +526,9 @@ const PurchaseOrder = () => {
                   { key: 'srNo', noSearch: true },
                   { key: 'poNumber', placeholder: 'PO No' },
                   { key: 'supplierName', placeholder: 'Name' },
+                  { key: 'costCentre', placeholder: 'Cost Centre' },
+                  { key: 'department', placeholder: 'Vertical' },
+                  { key: 'owner', placeholder: 'Owner' },
                   { key: 'poCreationDate', placeholder: 'Created' },
                   { key: 'expiryDate', placeholder: 'Expiry' },
                   { key: 'gstNumber', placeholder: 'GST No' },
@@ -560,7 +568,7 @@ const PurchaseOrder = () => {
                   <>
                     {/* Page Total Row */}
                     <tr className="border-b border-[#E2E8F0] bg-gray-50/90 font-bold text-[13px] text-[#334155]">
-                      <td colSpan="7" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
+                      <td colSpan="10" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
                       <td className="px-6 py-3.5 text-center font-bold text-[#111827]">₹{pageTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="px-6 py-3.5 text-center font-bold text-[#111827]">₹{pageTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="px-6 py-3.5 text-left font-extrabold text-[#073318]">₹{pageTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -568,7 +576,7 @@ const PurchaseOrder = () => {
                     </tr>
                     {/* Grand Total Row */}
                     <tr className="bg-[#E6F4EA] font-extrabold text-[#064E3B] border-b border-[#A7F3D0] text-[13px]">
-                      <td colSpan="7" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
+                      <td colSpan="10" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
                       <td className="px-6 py-3.5 text-center font-extrabold text-emerald-900">₹{grandTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="px-6 py-3.5 text-center font-extrabold text-emerald-900">₹{grandTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="px-6 py-3.5 text-left font-black text-emerald-950">₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -585,6 +593,9 @@ const PurchaseOrder = () => {
                     <td className="px-6 py-5 font-bold">
                       {po.supplierName ? po.supplierName.toLowerCase().replace(/\b\w/g, l => l.toUpperCase()) : '-'}
                     </td>
+                    <td className="px-6 py-5 text-gray-700">{po.costCentre?.costCentreName || '-'}</td>
+                    <td className="px-6 py-5 text-gray-700">{po.department?.departmentName || '-'}</td>
+                    <td className="px-6 py-5 text-gray-700">{po.owner?.name || '-'}</td>
                     <td className="px-6 py-5 text-[#4B5563]">{formatDate(po.poCreationDate)}</td>
                     <td className="px-6 py-5 text-[#4B5563]">{formatDate(po.expiryDate)}</td>
                     <td className="px-6 py-5 text-center">{po.gstNumber || '-'}</td>
@@ -631,14 +642,14 @@ const PurchaseOrder = () => {
         <div className="px-8 py-5 border-t border-[#F3F4F6] bg-[#F9FAFB] flex flex-row items-center justify-between uppercase">
           <div className="flex items-center gap-2 text-[14px] font-bold text-[#6B7280]">
             <span>{t('common:show')}</span>
-            <CustomSelect 
-                value={itemsPerPage}
-                onChange={(val) => {
-                    setItemsPerPage(val);
-                    setCurrentPage(1);
-                }}
-                options={[5, 10, 20, 50]}
-                menuPlacement="top"
+            <CustomSelect
+              value={itemsPerPage}
+              onChange={(val) => {
+                setItemsPerPage(val);
+                setCurrentPage(1);
+              }}
+              options={[5, 10, 20, 50]}
+              menuPlacement="top"
             />
           </div>
           <div className="flex items-center gap-4">

@@ -142,6 +142,8 @@ const ViewSalesInvoice = () => {
                         <InfoTableRow label1="Customer Address:" value1={invoice.address} label2="SO Number:" value2={invoice.soNumber} />
                         <InfoTableRow label1="Invoice No:" value1={invoice.invoiceNumber} label2="Booking Date:" value2={formatDate(invoice.bookingDate)} />
                         <InfoTableRow label1="Invoice Date:" value1={formatDate(invoice.invoiceDate)} label2="GST Number:" value2={invoice.gstNumber} />
+                        <InfoTableRow label1="Cost Centre:" value1={invoice.costCentre?.costCentreName || '-'} label2="Vertical:" value2={invoice.department?.departmentName || '-'} />
+                        <InfoTableRow label1="Salesperson:" value1={invoice.salesperson?.name ? `${invoice.salesperson.name}${invoice.salesperson.employeeCode ? ` (${invoice.salesperson.employeeCode})` : ''}` : '-'} label2="" value2="" />
                     </div>
                 </div>
 

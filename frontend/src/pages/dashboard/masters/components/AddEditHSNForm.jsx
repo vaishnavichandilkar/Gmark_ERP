@@ -85,6 +85,12 @@ const AddEditHSNForm = ({ initialData = null, mode = 'add', onBack, onSubmit }) 
                 description: initialData.description || '',
                 isActive: initialData.isActive ?? true
             });
+        } else {
+            const searchParams = new URLSearchParams(window.location.search);
+            const defaultType = searchParams.get('type') || searchParams.get('defaultType');
+            if (defaultType && (defaultType.toUpperCase() === 'HSN' || defaultType.toUpperCase() === 'SAC')) {
+                setFormData(prev => ({ ...prev, type: defaultType.toUpperCase() }));
+            }
         }
     }, [initialData]);
 

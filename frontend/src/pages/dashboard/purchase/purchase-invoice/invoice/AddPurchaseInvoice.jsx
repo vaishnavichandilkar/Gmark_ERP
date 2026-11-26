@@ -49,6 +49,9 @@ const AddPurchaseInvoice = () => {
         po_number: '',
         po_date: '', // Track PO date
         challan_date: '', // Track latest challan date
+        cost_centre_id: '',
+        department_id: '',
+        owner_id: '',
         attachment: null,
         supplier_state: ''
     });
@@ -149,7 +152,15 @@ const AddPurchaseInvoice = () => {
                     gstNumber: companyGst
                 });
 
-                if (isEditMode) {
+                const urlParams = new URLSearchParams(window.location.search);
+                const newCustomerId = urlParams.get('newCustomerId');
+                const newCostCentreId = urlParams.get('newCostCentreId') || sessionStorage.getItem('newly_created_cost_centre_id');
+                const newDepartmentId = urlParams.get('newDepartmentId') || sessionStorage.getItem('newly_created_department_id');
+                const newOwnerId = urlParams.get('newOwnerId') || sessionStorage.getItem('newly_created_employee_id');
+                const isExplicitRestore = urlParams.get('restore') === 'true' || !!newCustomerId || !!newCostCentreId || !!newDepartmentId || !!newOwnerId;
+                const draftStr = sessionStorage.getItem('add_pi_draft');
+
+                if (isEditMode && !(isExplicitRestore && draftStr)) {
                     const invoice = await purchaseInvoiceService.getInvoice(id);
                     const currentSupplier = (accRes.data || []).find(s => s.id === invoice.supplierId);
                     
@@ -187,6 +198,9 @@ const AddPurchaseInvoice = () => {
                         po_number: invoice.poNumber || '',
                         po_date: invoice.poDate?.split('T')[0] || '',
                         challan_date: invoice.latestChallanDate?.split('T')[0] || '',
+                        cost_centre_id: invoice.costCentreId?.toString() || '',
+                        department_id: invoice.departmentId?.toString() || '',
+                        owner_id: invoice.ownerId?.toString() || '',
                         gst_no: supplierGST,
                         grn_ids: numericGrnIds,
                         supplier_state: supplierState,
@@ -256,18 +270,35 @@ const AddPurchaseInvoice = () => {
                         setFormData(prev => ({ ...prev, document_number: nextNo.invoiceNumber }));
                     }
 
-                    // Check for Draft Restore
-                    const urlParams = new URLSearchParams(window.location.search);
-                    const newCustomerId = urlParams.get('newCustomerId');
-                    const isExplicitRestore = urlParams.get('restore') === 'true' || !!newCustomerId;
-
-                    const draftStr = sessionStorage.getItem('add_pi_draft');
+                    // Check for Draft Restore (Add mode or Edit mode returning from master add)
                     if (draftStr && isExplicitRestore) {
                         try {
                             const draft = JSON.parse(draftStr);
                             let restoredFormData = draft.formData;
                             let restoredItems = draft.items;
                             let restoredExpenses = draft.expenses || [];
+
+                            if (newCostCentreId) {
+                                restoredFormData = {
+                                    ...restoredFormData,
+                                    cost_centre_id: String(newCostCentreId)
+                                };
+                            }
+
+                            if (newDepartmentId) {
+                                restoredFormData = {
+                                    ...restoredFormData,
+                                    department_id: String(newDepartmentId),
+                                    owner_id: ''
+                                };
+                            }
+
+                            if (newOwnerId) {
+                                restoredFormData = {
+                                    ...restoredFormData,
+                                    owner_id: String(newOwnerId)
+                                };
+                            }
 
                             if (newDocNo && !restoredFormData.document_number) restoredFormData.document_number = newDocNo;
 
@@ -340,9 +371,38 @@ const AddPurchaseInvoice = () => {
                         } finally {
                             sessionStorage.removeItem('add_pi_supplier_ids');
                             sessionStorage.removeItem('add_pi_product_ids');
+                            sessionStorage.removeItem('newly_created_department_id');
+                            sessionStorage.removeItem('newly_created_employee_id');
+                            sessionStorage.removeItem('newly_created_employee_vertical');
+                            const cleanParams = new URLSearchParams(window.location.search);
+                            ['restore', 'newDepartmentId', 'newOwnerId', 'newOwnerVertical'].forEach((k) => cleanParams.delete(k));
+                            const qs = cleanParams.toString();
+                            window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
                         }
                     } else if (draftStr) {
                         sessionStorage.removeItem('add_pi_draft');
+                    }
+                }
+                if (isEditMode && draftStr && isExplicitRestore) {
+                    try {
+                        const draft = JSON.parse(draftStr);
+                        let restoredFormData = draft.formData;
+                        if (newCostCentreId) restoredFormData = { ...restoredFormData, cost_centre_id: String(newCostCentreId) };
+                        if (newDepartmentId) restoredFormData = { ...restoredFormData, department_id: String(newDepartmentId), owner_id: '' };
+                        if (newOwnerId) restoredFormData = { ...restoredFormData, owner_id: String(newOwnerId) };
+                        setFormData(restoredFormData);
+                        if (draft.items) setItems(draft.items);
+                        if (draft.expenses) setExpenses(draft.expenses);
+                    } catch (e) {
+                        console.error('Edit draft restore failed:', e);
+                    } finally {
+                        sessionStorage.removeItem('newly_created_department_id');
+                        sessionStorage.removeItem('newly_created_employee_id');
+                        sessionStorage.removeItem('newly_created_employee_vertical');
+                        const cleanParams = new URLSearchParams(window.location.search);
+                        ['restore', 'newDepartmentId', 'newOwnerId', 'newOwnerVertical'].forEach((k) => cleanParams.delete(k));
+                        const qs = cleanParams.toString();
+                        window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
                     }
                 }
             } catch (error) {
@@ -556,10 +616,32 @@ const AddPurchaseInvoice = () => {
                 } else if (grns.length > 0 && grns[0].creditDays !== undefined && grns[0].creditDays !== null) {
                     mergedCreditDays = grns[0].creditDays;
                 }
+
+                let costCentreId = prev.cost_centre_id;
+                let departmentId = prev.department_id;
+                let ownerId = prev.owner_id;
+
+                if (grns.length > 0) {
+                    const firstWithCc = grns.find(g => g.costCentreId);
+                    if (firstWithCc) costCentreId = String(firstWithCc.costCentreId);
+                    const firstWithDept = grns.find(g => g.departmentId);
+                    if (firstWithDept) departmentId = String(firstWithDept.departmentId);
+                    const matchingOwnerGrn = departmentId
+                        ? grns.find(g => g.ownerId && (!g.departmentId || String(g.departmentId) === String(departmentId)))
+                        : grns.find(g => g.ownerId);
+                    if (matchingOwnerGrn) {
+                        ownerId = String(matchingOwnerGrn.ownerId);
+                    } else if (firstWithDept && String(firstWithDept.departmentId) !== String(prev.department_id || '')) {
+                        ownerId = '';
+                    }
+                }
                 
                 return { 
                     ...prev, 
                     ...poFields,
+                    cost_centre_id: costCentreId,
+                    department_id: departmentId,
+                    owner_id: ownerId,
                     credit_days: mergedCreditDays,
                     grn_ids: selectedGrnIds,
                     challan_date: grns.reduce((latest, g) => {
@@ -688,24 +770,38 @@ const AddPurchaseInvoice = () => {
                     return latest;
                 }, '');
 
-                setFormData(prev => ({ 
-                    ...prev, 
-                    po_id: poDetails.id, 
-                    po_number: poDetails.poNumber,
-                    po_date: poDateVal,
-                    credit_days: poDetails.creditDays !== undefined && poDetails.creditDays !== null ? poDetails.creditDays : prev.credit_days,
-                    grn_ids: matchingGrnIds,
-                    challan_date: latestChallanDate
-                }));
+                setFormData(prev => {
+                    const nextDeptId = poDetails.departmentId ? String(poDetails.departmentId) : (prev.department_id || '');
+                    const deptChanged = Boolean(poDetails.departmentId && String(poDetails.departmentId) !== String(prev.department_id || ''));
+                    return { 
+                        ...prev, 
+                        po_id: poDetails.id, 
+                        po_number: poDetails.poNumber,
+                        po_date: poDateVal,
+                        cost_centre_id: poDetails.costCentreId ? String(poDetails.costCentreId) : (prev.cost_centre_id || ''),
+                        department_id: nextDeptId,
+                        owner_id: poDetails.ownerId ? String(poDetails.ownerId) : (deptChanged ? '' : (prev.owner_id || '')),
+                        credit_days: poDetails.creditDays !== undefined && poDetails.creditDays !== null ? poDetails.creditDays : prev.credit_days,
+                        grn_ids: matchingGrnIds,
+                        challan_date: latestChallanDate
+                    };
+                });
             } else {
-                setFormData(prev => ({ 
-                    ...prev, 
-                    po_id: poDetails.id, 
-                    po_number: poDetails.poNumber,
-                    po_date: poDateVal,
-                    credit_days: poDetails.creditDays !== undefined && poDetails.creditDays !== null ? poDetails.creditDays : prev.credit_days,
-                    grn_ids: [] // Clear previously selected GRNs when PO changes
-                }));
+                setFormData(prev => {
+                    const nextDeptId = poDetails.departmentId ? String(poDetails.departmentId) : (prev.department_id || '');
+                    const deptChanged = Boolean(poDetails.departmentId && String(poDetails.departmentId) !== String(prev.department_id || ''));
+                    return { 
+                        ...prev, 
+                        po_id: poDetails.id, 
+                        po_number: poDetails.poNumber,
+                        po_date: poDateVal,
+                        cost_centre_id: poDetails.costCentreId ? String(poDetails.costCentreId) : (prev.cost_centre_id || ''),
+                        department_id: nextDeptId,
+                        owner_id: poDetails.ownerId ? String(poDetails.ownerId) : (deptChanged ? '' : (prev.owner_id || '')),
+                        credit_days: poDetails.creditDays !== undefined && poDetails.creditDays !== null ? poDetails.creditDays : prev.credit_days,
+                        grn_ids: [] // Clear previously selected GRNs when PO changes
+                    };
+                });
 
                 const poItems = await Promise.all(poDetails.items.map(async (item) => {
                     const quantity = item.quantity || 0;
@@ -774,6 +870,9 @@ const AddPurchaseInvoice = () => {
         if (!formData.address) newErrors.address = "Address is required";
         if (formData.credit_days === "" || formData.credit_days === undefined) newErrors.credit_days = "Credit days is required";
         if (!formData.supplier_invoice_number) newErrors.supplier_invoice_number = "Invoice number is required";
+        if (!formData.cost_centre_id) newErrors.cost_centre_id = "Cost centre is required";
+        if (!formData.department_id) newErrors.department_id = "Vertical is required";
+        if (!formData.owner_id) newErrors.owner_id = "Owner is required";
 
         const supplier = suppliers.find(s => String(s.id) === String(formData.supplier_id));
         if (supplier) {
@@ -858,6 +957,12 @@ const AddPurchaseInvoice = () => {
                 toast.error(newErrors.supplier_name);
             } else if (newErrors.supplier_invoice_number) {
                 toast.error(newErrors.supplier_invoice_number);
+            } else if (newErrors.cost_centre_id) {
+                toast.error(newErrors.cost_centre_id);
+            } else if (newErrors.department_id) {
+                toast.error(newErrors.department_id);
+            } else if (newErrors.owner_id) {
+                toast.error(newErrors.owner_id);
             } else if (newErrors.credit_days) {
                 toast.error(newErrors.credit_days);
             } else if (newErrors.items) {
@@ -937,6 +1042,9 @@ const AddPurchaseInvoice = () => {
                 supplierId: formData.supplier_id ? formData.supplier_id.toString() : '0',
                 supplierName: formData.supplier_name,
                 address: formData.address,
+                costCentreId: formData.cost_centre_id ? Number(formData.cost_centre_id) : undefined,
+                departmentId: formData.department_id ? Number(formData.department_id) : undefined,
+                ownerId: formData.owner_id ? Number(formData.owner_id) : undefined,
                 gstNumber: formData.gst_no,
                 isRcm: false,
                 creditDays: Number(formData.credit_days),
@@ -1071,9 +1179,11 @@ const AddPurchaseInvoice = () => {
                                 pos={pos}
                                 challans={filteredChallans}
                                 errors={errors}
+                                setErrors={setErrors}
                                 challanDateRef={challanDateRef}
                                 type="Invoice"
                                 onAddSupplier={handleAddNewSupplier}
+                                onSaveDraft={() => sessionStorage.setItem('add_pi_draft', JSON.stringify({ formData, items, expenses }))}
                                 minDate={minDate}
                                 maxDate={today}
                                 isDocumentDateReadOnly={false}

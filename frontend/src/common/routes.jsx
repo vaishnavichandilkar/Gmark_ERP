@@ -23,6 +23,15 @@ const UnitMaster = lazy(() => import("../pages/dashboard/masters/UnitMaster"));
 const CategoryMaster = lazy(() => import("../pages/dashboard/masters/CategoryMaster"));
 const ProductMaster = lazy(() => import("../pages/dashboard/masters/ProductMaster"));
 const HSNMasterPage = lazy(() => import("../pages/dashboard/masters/HSNMasterPage"));
+<<<<<<< Updated upstream
+=======
+const EmployeeMaster = lazy(() => import("../pages/dashboard/masters/EmployeeMaster"));
+const DepartmentMaster = lazy(() => import("../pages/dashboard/masters/DepartmentMaster"));
+const CostCentreMaster = lazy(() => import("../pages/dashboard/masters/CostCentreMaster"));
+const ShiftMaster = lazy(() => import("../pages/dashboard/masters/ShiftMaster"));
+const AssetMaster = lazy(() => import("../pages/dashboard/masters/AssetMaster"));
+const ComingSoonMaster = lazy(() => import("../pages/dashboard/masters/components/ComingSoonMaster"));
+>>>>>>> Stashed changes
 
 // Purchase Pages
 const PurchaseLayout = lazy(() => import("../pages/dashboard/purchase/PurchaseLayout"));
@@ -53,17 +62,20 @@ const AddChallan = lazy(() => import("../pages/dashboard/sales/Sales-invoice/cha
 const ViewChallan = lazy(() => import("../pages/dashboard/sales/Sales-invoice/challan/ViewChallan"));
 const Challan = lazy(() => import("../pages/dashboard/sales/Sales-invoice/challan/Challan"));
 
+const SettingsLayout = lazy(() => import("../features/settings/pages/SettingsLayout"));
 const SystemSettings = lazy(() => import("../features/settings/pages/SystemSettings"));
+const UserAccessPage = lazy(() => import("../features/settings/pages/UserAccessPage"));
+const ManageAccessPage = lazy(() => import("../features/settings/pages/ManageAccessPage"));
 const ReportDashboard = lazy(() => import("../features/reports/pages/ReportDashboard"));
 const Finance = lazy(() => import("../pages/dashboard/finance/Finance"));
 const LedgerView = lazy(() => import("../pages/dashboard/finance/LedgerView"));
 
 import { ROUTES } from "../constants/routes";
-import { 
-  Placeholder, 
-  InitialRedirect, 
-  AuthGuard, 
-  ProtectedRoute 
+import {
+  Placeholder,
+  InitialRedirect,
+  AuthGuard,
+  ProtectedRoute
 } from "./RouteGuards";
 
 // Super Admin Imports
@@ -198,6 +210,62 @@ export const router = createBrowserRouter([
                       { path: "edit/:id", element: <HSNMasterPage /> },
                     ],
                   },
+<<<<<<< Updated upstream
+=======
+                  {
+                    path: "employee-master",
+                    children: [
+                      { index: true, element: <EmployeeMaster /> },
+                      { path: "add", element: <EmployeeMaster /> },
+                      { path: "view/:id", element: <EmployeeMaster /> },
+                      { path: "edit/:id", element: <EmployeeMaster /> },
+                    ],
+                  },
+                  {
+                    path: "department-master",
+                    children: [
+                      { index: true, element: <DepartmentMaster /> },
+                      { path: "add", element: <DepartmentMaster /> },
+                      { path: "view/:id", element: <DepartmentMaster /> },
+                      { path: "edit/:id", element: <DepartmentMaster /> },
+                    ],
+                  },
+                  {
+                    path: "cost-centre-master",
+                    children: [
+                      { index: true, element: <CostCentreMaster /> },
+                      { path: "add", element: <CostCentreMaster /> },
+                      { path: "view/:id", element: <CostCentreMaster /> },
+                      { path: "edit/:id", element: <CostCentreMaster /> },
+                    ],
+                  },
+                  {
+                    path: "shift-master",
+                    children: [
+                      { index: true, element: <ShiftMaster /> },
+                      { path: "add", element: <ShiftMaster /> },
+                      { path: "view/:id", element: <ShiftMaster /> },
+                      { path: "edit/:id", element: <ShiftMaster /> },
+                    ],
+                  },
+                  {
+                    path: "tds-master",
+                    element: <ComingSoonMaster title="TDS Master" />,
+                  },
+                  {
+                    path: "project-master",
+                    element: <ComingSoonMaster title="Project Master" />,
+                  },
+                  {
+                    path: "asset-master",
+                    children: [
+                      { index: true, element: <AssetMaster /> },
+                      { path: "add", element: <AssetMaster /> },
+                      { path: "view/:id", element: <AssetMaster /> },
+                      { path: "edit/:id", element: <AssetMaster /> },
+                    ],
+                  },
+>>>>>>> Stashed changes
                 ],
               },
               {
@@ -325,7 +393,16 @@ export const router = createBrowserRouter([
               },
               {
                 path: "settings",
-                element: <SystemSettings />,
+                element: <SettingsLayout />,
+                children: [
+                  { index: true, element: <SystemSettings /> },
+                  { path: "user", element: <UserAccessPage /> },
+                  { path: "user/manage-access", element: <ManageAccessPage /> },
+                  {
+                    path: "manage-access",
+                    element: <ManageAccessPage />,
+                  },
+                ],
               },
             ],
           },

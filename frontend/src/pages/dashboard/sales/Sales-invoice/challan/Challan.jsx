@@ -78,6 +78,9 @@ const Challan = () => {
         challanDate: "",
         bookingDate: "",
         soNo: "",
+        costCentre: "",
+        department: "",
+        salesperson: "",
         gstNo: "",
         grandTotal: "",
         status: ""
@@ -301,6 +304,9 @@ const Challan = () => {
                 challanDate: formatDate(item.challanDate),
                 bookingDate: formatDate(item.bookingDate),
                 soNo: item.soNumber || "-",
+                costCentreName: item.costCentre?.costCentreName || "-",
+                departmentName: item.department?.departmentName || "-",
+                salespersonName: item.salesperson?.name || "-",
                 gstNo: item.gstNumber || "-",
                 taxableAmount: taxableAmount.toFixed(2),
                 taxAmount: taxAmount.toFixed(2),
@@ -322,6 +328,9 @@ const Challan = () => {
                     else if (key === 'challanDate') fieldVal = row.challanDate || "";
                     else if (key === 'bookingDate') fieldVal = row.bookingDate || "";
                     else if (key === 'soNo') fieldVal = row.soNo || "";
+                    else if (key === 'costCentre') fieldVal = row.costCentreName || "";
+                    else if (key === 'department') fieldVal = row.departmentName || "";
+                    else if (key === 'salesperson') fieldVal = row.salespersonName || "";
                     else if (key === 'gstNo') fieldVal = row.gstNo || "";
                     else if (key === 'taxableAmount') fieldVal = row.taxableAmount || "";
                     else if (key === 'taxAmount') fieldVal = row.taxAmount || "";
@@ -428,6 +437,9 @@ const Challan = () => {
                                 <th className="px-6 py-5 border-r border-white/10 whitespace-nowrap">{t('modules:challanDate')}</th>
                                 <th className="px-6 py-5 border-r border-white/10 whitespace-nowrap">{t('modules:bookingDate')}</th>
                                 <th className="px-6 py-5 border-r border-white/10 whitespace-nowrap">{t('modules:soNo')}</th>
+                                <th className="px-6 py-5 border-r border-white/10 whitespace-nowrap">{t('modules:cost_centre', 'Cost Centre')}</th>
+                                <th className="px-6 py-5 border-r border-white/10 whitespace-nowrap">{t('modules:vertical', 'Vertical')}</th>
+                                <th className="px-6 py-5 border-r border-white/10 whitespace-nowrap">{t('modules:salesperson', 'Salesperson')}</th>
                                 <th className="px-6 py-5 border-r border-white/10 whitespace-nowrap">{t('modules:gst_no')}</th>
                                 <th className="px-6 py-5 border-r border-white/10 whitespace-nowrap text-right">{t('modules:taxable_amount_col', 'Taxable Amount')}</th>
                                 <th className="px-6 py-5 border-r border-white/10 whitespace-nowrap text-right">{t('modules:tax_amount_col', 'Tax Amount')}</th>
@@ -444,6 +456,9 @@ const Challan = () => {
                                     { key: 'challanDate', placeholder: 'Challan Date' },
                                     { key: 'bookingDate', placeholder: 'Booking Date' },
                                     { key: 'soNo', placeholder: 'SO No' },
+                                    { key: 'costCentre', placeholder: 'Cost Centre' },
+                                    { key: 'department', placeholder: 'Vertical' },
+                                    { key: 'salesperson', placeholder: 'Salesperson' },
                                     { key: 'gstNo', placeholder: 'GST No' },
                                     { key: 'taxableAmount', placeholder: 'Taxable' },
                                     { key: 'taxAmount', placeholder: 'Tax' },
@@ -479,7 +494,7 @@ const Challan = () => {
                                     <>
                                         {/* Page Total Row */}
                                         <tr className="border-b border-[#E2E8F0] bg-gray-50/90 font-bold text-[13px] text-[#334155]">
-                                            <td colSpan="8" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
+                                            <td colSpan="11" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
                                             <td className="px-6 py-3.5 text-right font-bold text-[#111827]">₹{pageTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-right font-bold text-[#111827]">₹{pageTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-right font-extrabold text-[#073318]">₹{pageGross.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -487,7 +502,7 @@ const Challan = () => {
                                         </tr>
                                         {/* Grand Total Row */}
                                         <tr className="bg-[#E6F4EA] font-extrabold text-[#064E3B] border-b border-[#A7F3D0] text-[13px]">
-                                            <td colSpan="8" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
+                                            <td colSpan="11" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
                                             <td className="px-6 py-3.5 text-right font-extrabold text-emerald-900">₹{grandTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-right font-extrabold text-emerald-900">₹{grandTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-right font-black text-emerald-950">₹{grandGross.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -506,6 +521,9 @@ const Challan = () => {
                                         <td className="px-6 py-4">{row.challanDate}</td>
                                         <td className="px-6 py-4">{row.bookingDate}</td>
                                         <td className="px-6 py-4 font-bold text-gray-500">{row.soNo}</td>
+                                        <td className="px-6 py-4">{row.costCentreName}</td>
+                                        <td className="px-6 py-4">{row.departmentName}</td>
+                                        <td className="px-6 py-4">{row.salespersonName}</td>
                                         <td className="px-6 py-4 font-medium uppercase">{row.gstNo}</td>
                                         <td className="px-6 py-4 text-right font-bold">₹{row.taxableAmount}</td>
                                         <td className="px-6 py-4 text-right">₹{row.taxAmount}</td>
@@ -550,7 +568,7 @@ const Challan = () => {
                                     </tr>
                                 ))
                             ) : (
-                                <tr><td colSpan="13" className="px-6 py-24 text-center text-gray-400 font-bold uppercase tracking-widest">{t('common:no_results_found')}</td></tr>
+                                <tr><td colSpan="16" className="px-6 py-24 text-center text-gray-400 font-bold uppercase tracking-widest">{t('common:no_results_found')}</td></tr>
                             )}
                         </tbody>
                     </table>

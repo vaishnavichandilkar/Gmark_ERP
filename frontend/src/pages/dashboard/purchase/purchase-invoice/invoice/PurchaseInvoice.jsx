@@ -244,6 +244,9 @@ const PurchaseInvoice = ({ defaultTab }) => {
                 invoiceDate: formatDate(item.supplierInvoiceDate),
                 bookingDate: formatDate(item.bookingDate),
                 poNo: item.poNumber || "-",
+                costCentreName: item.costCentre?.costCentreName || "-",
+                departmentName: item.department?.departmentName || "-",
+                ownerName: item.owner?.name ? `${item.owner.name}${item.owner.employeeCode ? ` (${item.owner.employeeCode})` : ''}` : "-",
                 gstNo: item.gstNumber || "-", 
                 creditDays: item.creditDays || 0,
                 taxableAmount: taxableAmount.toFixed(2),
@@ -265,6 +268,9 @@ const PurchaseInvoice = ({ defaultTab }) => {
                     else if (key === 'invoiceDate') fieldVal = row.invoiceDate || "";
                     else if (key === 'bookingDate') fieldVal = row.bookingDate || "";
                     else if (key === 'poNo') fieldVal = row.poNo || "";
+                    else if (key === 'costCentre') fieldVal = row.costCentreName || "";
+                    else if (key === 'department') fieldVal = row.departmentName || "";
+                    else if (key === 'owner') fieldVal = row.ownerName || "";
                     else if (key === 'gstNo') fieldVal = row.gstNo || "";
                     else if (key === 'creditDays') fieldVal = (row.creditDays || 0).toString();
                     else if (key === 'taxableAmount') fieldVal = row.taxableAmount || "";
@@ -404,7 +410,9 @@ const PurchaseInvoice = ({ defaultTab }) => {
                             <tr className="bg-emerald-900 text-white font-bold text-[15px]">
                                 {[
                                     t('common:sr_no', 'SR NO'), t('modules:supplier_invoice_no', 'Supplier Invoice Number'), t('modules:supplier_name'), t('modules:supplier_invoice_date', 'Supplier Invoice Date'),
-                                    t('modules:booking_date'), t('modules:po_no'), t('modules:gst_number_col'),
+                                    t('modules:booking_date'), t('modules:po_no'),
+                                    'COST CENTRE', 'VERTICAL', 'OWNER',
+                                    t('modules:gst_number_col'),
                                     t('modules:credit_days_col'), t('modules:taxable_amount_col', 'Taxable Amount'), t('modules:tax_amount_col', 'Tax Amount'),
                                     t('modules:total_amount_col', 'Total Amount'), t('common:status'), t('common:action')
                                 ].map(h => (
@@ -419,6 +427,9 @@ const PurchaseInvoice = ({ defaultTab }) => {
                                     { key: 'invoiceDate', placeholder: 'Inv Date' },
                                     { key: 'bookingDate', placeholder: 'Booking Date' },
                                     { key: 'poNo', placeholder: 'PO No' },
+                                    { key: 'costCentre', placeholder: 'Cost Centre' },
+                                    { key: 'department', placeholder: 'Vertical' },
+                                    { key: 'owner', placeholder: 'Owner' },
                                     { key: 'gstNo', placeholder: 'GST No' },
                                     { key: 'creditDays', placeholder: 'Credit' },
                                     { key: 'taxableAmount', placeholder: 'Taxable' },
@@ -455,7 +466,7 @@ const PurchaseInvoice = ({ defaultTab }) => {
                                     <>
                                         {/* Page Total Row */}
                                         <tr className="border-b border-[#E2E8F0] bg-gray-50/90 font-bold text-[13px] text-[#334155]">
-                                            <td colSpan="8" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
+                                            <td colSpan="11" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
                                             <td className="px-6 py-3.5 text-left font-bold text-[#111827]">₹{pageTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-left font-bold text-[#111827]">₹{pageTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-left font-extrabold text-[#073318]">₹{pageGross.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -463,7 +474,7 @@ const PurchaseInvoice = ({ defaultTab }) => {
                                         </tr>
                                         {/* Grand Total Row */}
                                         <tr className="bg-[#E6F4EA] font-extrabold text-[#064E3B] border-b border-[#A7F3D0] text-[13px]">
-                                            <td colSpan="8" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
+                                            <td colSpan="11" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
                                             <td className="px-6 py-3.5 text-left font-extrabold text-emerald-900">₹{grandTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-left font-extrabold text-emerald-900">₹{grandTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-left font-black text-emerald-950">₹{grandGross.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -481,6 +492,9 @@ const PurchaseInvoice = ({ defaultTab }) => {
                                         <td className="px-6 py-4">{row.invoiceDate}</td>
                                         <td className="px-6 py-4">{row.bookingDate}</td>
                                         <td className="px-6 py-4 font-medium">{row.poNo}</td>
+                                        <td className="px-6 py-4 text-gray-700">{row.costCentreName}</td>
+                                        <td className="px-6 py-4 text-gray-700">{row.departmentName}</td>
+                                        <td className="px-6 py-4 text-gray-700">{row.ownerName}</td>
                                         <td className="px-6 py-4">{row.gstNo}</td>
                                         <td className="px-6 py-4">{row.creditDays}</td>
                                         <td className="px-6 py-4 font-bold">₹{row.taxableAmount}</td>

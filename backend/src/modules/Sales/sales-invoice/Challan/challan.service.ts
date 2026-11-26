@@ -390,6 +390,19 @@ export class ChallanService {
   async create(createDto: CreateChallanDto, userId: number, uploadedFilePath?: string) {
     const totals = await this.calculateChallanTotals(createDto, userId);
     return this.prisma.$transaction(async (tx) => {
+      let costCentreId = createDto.costCentreId ? Number(createDto.costCentreId) : undefined;
+      let departmentId = createDto.departmentId ? Number(createDto.departmentId) : undefined;
+      let salespersonId = createDto.salespersonId ? Number(createDto.salespersonId) : undefined;
+
+      if (createDto.soId) {
+        const linkedSo = await tx.salesOrder.findUnique({ where: { id: createDto.soId } });
+        if (linkedSo) {
+          costCentreId = linkedSo.costCentreId || costCentreId;
+          departmentId = linkedSo.departmentId || departmentId;
+          salespersonId = linkedSo.salespersonId || salespersonId;
+        }
+      }
+
       const challan = await tx.salesChallan.create({
         data: {
           challanDate: createDto.challanDate ? new Date(createDto.challanDate) : new Date(),
@@ -398,6 +411,9 @@ export class ChallanService {
           address: createDto.address,
           gstNumber: createDto.gstNumber || totals.customerGst || null,
           soNumber: createDto.soNumber,
+          costCentreId,
+          departmentId,
+          salespersonId,
           challanNumber: createDto.challanNumber,
           creditDays: totals.creditDays || 0,
           totalQuantity: totals.totalQuantity,
@@ -521,7 +537,13 @@ export class ChallanService {
     const [data, total, allMatching] = await Promise.all([
       this.prisma.salesChallan.findMany({
         where,
-        include: { items: true, expenses: true },
+        include: {
+          items: true,
+          expenses: true,
+          costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+          department: { select: { id: true, departmentName: true, prefix: true } },
+          salesperson: { select: { id: true, name: true, employeeCode: true } }
+        },
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
@@ -579,7 +601,13 @@ export class ChallanService {
   async findOne(id: number, userId: number) {
     const challan = await this.prisma.salesChallan.findUnique({
       where: { id, userId },
-      include: { items: true, expenses: true }
+      include: {
+        items: true,
+        expenses: true,
+        costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+        department: { select: { id: true, departmentName: true, prefix: true } },
+        salesperson: { select: { id: true, name: true, employeeCode: true } }
+      }
     });
     if (!challan) throw new NotFoundException(`Challan ID ${id} not found or access denied`);
 
@@ -638,6 +666,9 @@ export class ChallanService {
           creditDays: totals.creditDays,
           soId: updateDto.soId ?? existing.soId,
           soNumber: updateDto.soNumber,
+          costCentreId: existing.costCentreId || (updateDto.costCentreId ? Number(updateDto.costCentreId) : undefined),
+          departmentId: existing.departmentId || (updateDto.departmentId ? Number(updateDto.departmentId) : undefined),
+          salespersonId: existing.salespersonId || (updateDto.salespersonId ? Number(updateDto.salespersonId) : undefined),
           challanNumber: updateDto.challanNumber,
           challanDate: updateDto.challanDate ? new Date(updateDto.challanDate) : undefined,
           status: updateDto.status,

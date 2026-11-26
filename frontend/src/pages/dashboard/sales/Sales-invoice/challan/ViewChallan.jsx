@@ -124,6 +124,8 @@ const ViewChallan = () => {
                         <InfoTableRow label1="Customer Address:" value1={challan.address} label2="SO Number:" value2={challan.soNumber} />
                         <InfoTableRow label1="Challan No:" value1={challan.challanNumber} label2="Booking Date:" value2={formatDate(challan.bookingDate)} />
                         <InfoTableRow label1="Challan Date:" value1={formatDate(challan.challanDate)} label2="GST Number:" value2={challan.gstNumber} />
+                        <InfoTableRow label1="Cost Centre:" value1={challan.costCentre?.costCentreName || '-'} label2="Vertical:" value2={challan.department?.departmentName || '-'} />
+                        <InfoTableRow label1="Salesperson:" value1={challan.salesperson?.name ? `${challan.salesperson.name}${challan.salesperson.employeeCode ? ` (${challan.salesperson.employeeCode})` : ''}` : '-'} label2="" value2="" />
                     </div>
                 </div>
 

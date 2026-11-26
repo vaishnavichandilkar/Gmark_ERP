@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
+<<<<<<< Updated upstream
   Plus,
   Search,
   Download,
@@ -18,6 +19,26 @@ import {
   Upload,
   FileEdit,
   Printer
+=======
+    Plus,
+    Search,
+    Download,
+    Filter,
+    MoreVertical,
+    X,
+    FileText,
+    FileSpreadsheet,
+    Eye,
+    ArrowLeft,
+    ArrowRight,
+    ChevronsLeft,
+    ChevronsRight,
+    RefreshCw,
+    Trash2,
+    Upload,
+    FileEdit,
+    Printer
+>>>>>>> Stashed changes
 } from "lucide-react";
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
@@ -31,27 +52,27 @@ import CustomSelect from "@/components/common/CustomSelect";
 import { formatDate } from "@/utils/dateUtils";
 
 const DeleteConfirmModal = ({ isOpen, onCancel, onConfirm, isDeleting, t }) => {
-  if (!isOpen) return null;
-  return (
-    <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] animate-in fade-in duration-300" onClick={onCancel} />
-      <div className="relative bg-white rounded-[24px] shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200 font-outfit">
-        <div className="p-8 text-center">
-          <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Trash2 size={32} className="text-red-500" />
-          </div>
-          <h3 className="text-[20px] font-bold text-[#111827] mb-2 uppercase tracking-tight">{t('modules:delete_si')}</h3>
-          <p className="text-[#6B7280] text-[15px] font-medium mb-8">{t('modules:delete_si_confirm')}</p>
-          <div className="flex gap-4">
-            <button onClick={onCancel} disabled={isDeleting} className="flex-1 h-[52px] rounded-[14px] border border-[#E5E7EB] text-[14px] font-bold text-[#4B5563] uppercase tracking-widest hover:bg-gray-50 transition-all">{t('common:no_keep_it')}</button>
-            <button onClick={onConfirm} disabled={isDeleting} className="flex-1 h-[52px] rounded-[14px] bg-red-600 text-white text-[14px] font-bold uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 hover:bg-red-700 transition-all">
-              {isDeleting ? <RefreshCw size={18} className="animate-spin" /> : t('common:yes_delete')}
-            </button>
-          </div>
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] animate-in fade-in duration-300" onClick={onCancel} />
+            <div className="relative bg-white rounded-[24px] shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200 font-outfit">
+                <div className="p-8 text-center">
+                    <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                        <Trash2 size={32} className="text-red-500" />
+                    </div>
+                    <h3 className="text-[20px] font-bold text-[#111827] mb-2 uppercase tracking-tight">{t('modules:delete_si')}</h3>
+                    <p className="text-[#6B7280] text-[15px] font-medium mb-8">{t('modules:delete_si_confirm')}</p>
+                    <div className="flex gap-4">
+                        <button onClick={onCancel} disabled={isDeleting} className="flex-1 h-[52px] rounded-[14px] border border-[#E5E7EB] text-[14px] font-bold text-[#4B5563] uppercase tracking-widest hover:bg-gray-50 transition-all">{t('common:no_keep_it')}</button>
+                        <button onClick={onConfirm} disabled={isDeleting} className="flex-1 h-[52px] rounded-[14px] bg-red-600 text-white text-[14px] font-bold uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 hover:bg-red-700 transition-all">
+                            {isDeleting ? <RefreshCw size={18} className="animate-spin" /> : t('common:yes_delete')}
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
-      </div>
-    </div>
-  );
+    );
 };
 
 const SalesInvoice = () => {
@@ -64,6 +85,14 @@ const SalesInvoice = () => {
         customerType: "",
         invoiceNo: "",
         customerInvoiceDate: "",
+        bookingDate: "",
+        soNo: "",
+        costCentre: "",
+        department: "",
+        salesperson: "",
+        gstNo: "",
+        taxableAmount: "",
+        taxAmount: "",
         grandTotal: "",
         status: ""
     });
@@ -155,9 +184,9 @@ const SalesInvoice = () => {
 
     const handleDropdownToggle = (e, id) => {
         const rect = e.currentTarget.getBoundingClientRect();
-        setDropdownPos({ 
-            top: rect.bottom + window.scrollY, 
-            left: rect.left + window.scrollX 
+        setDropdownPos({
+            top: rect.bottom + window.scrollY,
+            left: rect.left + window.scrollX
         });
         setActiveDropdown(activeDropdown === id ? null : id);
     };
@@ -267,7 +296,7 @@ const SalesInvoice = () => {
             });
         } catch (error) {
             console.error("Print error:", error);
-                toast.error(t('modules:failed_to_load_print'));
+            toast.error(t('modules:failed_to_load_print'));
         } finally {
             setIsLoading(false);
         }
@@ -304,6 +333,9 @@ const SalesInvoice = () => {
                 customerInvoiceDate: formatDate(item.customerInvoiceDate || item.invoiceDate),
                 bookingDate: formatDate(item.bookingDate || item.createdAt),
                 soNo: item.soNumber || "-",
+                costCentreName: item.costCentre?.costCentreName || "-",
+                departmentName: item.department?.departmentName || "-",
+                salespersonName: item.salesperson?.name || "-",
                 gstNo: item.gstNumber || "-",
                 taxableAmount: taxableAmount.toFixed(2),
                 taxAmount: taxAmount.toFixed(2),
@@ -325,6 +357,9 @@ const SalesInvoice = () => {
                     else if (key === 'customerInvoiceDate') fieldVal = row.customerInvoiceDate || "";
                     else if (key === 'bookingDate') fieldVal = row.bookingDate || "";
                     else if (key === 'soNo') fieldVal = row.soNo || "";
+                    else if (key === 'costCentre') fieldVal = row.costCentreName || "";
+                    else if (key === 'department') fieldVal = row.departmentName || "";
+                    else if (key === 'salesperson') fieldVal = row.salespersonName || "";
                     else if (key === 'gstNo') fieldVal = row.gstNo || "";
                     else if (key === 'taxableAmount') fieldVal = row.taxableAmount || "";
                     else if (key === 'taxAmount') fieldVal = row.taxAmount || "";
@@ -430,7 +465,7 @@ const SalesInvoice = () => {
                             <tr className="bg-emerald-900 text-white font-bold text-[15px]">
                                 {[
                                     t('common:sr_no', 'SR NO'), t('modules:cust_inv_no'), t('modules:customerName'), t('modules:customer_type'), t('modules:customer_invoice_date'),
-                                    t('modules:bookingDate'), t('modules:soNo'), t('modules:gst_no'),
+                                    t('modules:bookingDate'), t('modules:soNo'), t('modules:cost_centre', 'Cost Centre'), t('modules:vertical', 'Vertical'), t('modules:salesperson', 'Salesperson'), t('modules:gst_no'),
                                     t('modules:taxable_amount_col', 'Taxable Amount'), t('modules:tax_amount_col', 'Tax Amount'),
                                     t('modules:total_amount_col', 'Total Amount'), t('common:status'), t('common:action')
                                 ].map(h => (
@@ -446,6 +481,9 @@ const SalesInvoice = () => {
                                     { key: 'customerInvoiceDate', placeholder: 'Inv Date' },
                                     { key: 'bookingDate', placeholder: 'Booking Date' },
                                     { key: 'soNo', placeholder: 'SO No' },
+                                    { key: 'costCentre', placeholder: 'Cost Centre' },
+                                    { key: 'department', placeholder: 'Vertical' },
+                                    { key: 'salesperson', placeholder: 'Salesperson' },
                                     { key: 'gstNo', placeholder: 'GST No' },
                                     { key: 'taxableAmount', placeholder: 'Taxable' },
                                     { key: 'taxAmount', placeholder: 'Tax' },
@@ -481,7 +519,7 @@ const SalesInvoice = () => {
                                     <>
                                         {/* Page Total Row */}
                                         <tr className="border-b border-[#E2E8F0] bg-gray-50/90 font-bold text-[13px] text-[#334155]">
-                                            <td colSpan="8" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
+                                            <td colSpan="11" className="px-6 py-3.5 text-right font-extrabold text-[#111827]">Page Total</td>
                                             <td className="px-6 py-3.5 text-right font-bold text-[#111827]">₹{pageTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-right font-bold text-[#111827]">₹{pageTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-right font-extrabold text-[#073318]">₹{pageGross.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -489,7 +527,7 @@ const SalesInvoice = () => {
                                         </tr>
                                         {/* Grand Total Row */}
                                         <tr className="bg-[#E6F4EA] font-extrabold text-[#064E3B] border-b border-[#A7F3D0] text-[13px]">
-                                            <td colSpan="8" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
+                                            <td colSpan="11" className="px-6 py-3.5 text-right font-black text-emerald-950">Grand Total</td>
                                             <td className="px-6 py-3.5 text-right font-extrabold text-emerald-900">₹{grandTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-right font-extrabold text-emerald-900">₹{grandTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-6 py-3.5 text-right font-black text-emerald-950">₹{grandGross.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -508,6 +546,9 @@ const SalesInvoice = () => {
                                         <td className="px-6 py-4">{row.customerInvoiceDate}</td>
                                         <td className="px-6 py-4">{row.bookingDate}</td>
                                         <td className="px-6 py-4 font-bold text-gray-500">{row.soNo}</td>
+                                        <td className="px-6 py-4">{row.costCentreName}</td>
+                                        <td className="px-6 py-4">{row.departmentName}</td>
+                                        <td className="px-6 py-4">{row.salespersonName}</td>
                                         <td className="px-6 py-4 font-medium uppercase">{row.gstNo}</td>
                                         <td className="px-6 py-4 text-right font-bold">₹{row.taxableAmount}</td>
                                         <td className="px-6 py-4 text-right">₹{row.taxAmount}</td>
@@ -524,9 +565,9 @@ const SalesInvoice = () => {
                                                 <MoreVertical size={20} />
                                             </button>
                                             {activeDropdown === row.id && createPortal(
-                                                <div 
-                                                    data-menu-id={row.id} 
-                                                    style={{ 
+                                                <div
+                                                    data-menu-id={row.id}
+                                                    style={{
                                                         position: 'absolute',
                                                         top: dropdownPos.top + 8,
                                                         left: dropdownPos.left - 180,
@@ -535,13 +576,13 @@ const SalesInvoice = () => {
                                                     className="w-max min-w-[200px] bg-white border border-gray-100 rounded-[14px] shadow-2xl py-2 animate-in zoom-in-95 duration-200 text-left font-bold"
                                                 >
                                                     <button onClick={() => { setActiveDropdown(null); navigate(`view/${row.id}`); }} className="w-full px-5 py-3.5 flex items-center gap-3 text-gray-700 hover:bg-[#F9FAFB] border-b border-gray-50">
-                                                        <Eye size={18} className="text-emerald-600" /> 
+                                                        <Eye size={18} className="text-emerald-600" />
                                                         {row.status === 'Deleted' ? t('modules:view_invoice_action') : t('modules:view_edit_invoice')}
                                                     </button>
                                                     {row.status !== 'Deleted' && (
                                                         <>
-                                                            <button 
-                                                                onClick={() => { setActiveDropdown(null); handlePrint(row); }} 
+                                                            <button
+                                                                onClick={() => { setActiveDropdown(null); handlePrint(row); }}
                                                                 className="w-full px-5 py-3.5 flex items-center gap-3 text-gray-700 hover:bg-[#F9FAFB] border-b border-gray-50"
                                                             >
                                                                 <Printer size={18} className="text-[#073318]" /> {t('modules:print_invoice')}
@@ -558,7 +599,7 @@ const SalesInvoice = () => {
                                     </tr>
                                 ))
                             ) : (
-                                <tr><td colSpan="13" className="px-6 py-24 text-center text-gray-400 font-bold uppercase tracking-widest">{t('common:no_results_found')}</td></tr>
+                                <tr><td colSpan="16" className="px-6 py-24 text-center text-gray-400 font-bold uppercase tracking-widest">{t('common:no_results_found')}</td></tr>
                             )}
                         </tbody>
                     </table>
@@ -568,7 +609,7 @@ const SalesInvoice = () => {
                 <div className="px-8 py-5 border-t border-[#F3F4F6] bg-[#F9FAFB] flex items-center justify-between font-bold text-[#6B7280]">
                     <div className="flex items-center gap-2">
                         <span>{t('common:show')}</span>
-                        <CustomSelect 
+                        <CustomSelect
                             value={itemsPerPage}
                             onChange={(val) => {
                                 setItemsPerPage(val);

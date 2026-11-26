@@ -219,6 +219,8 @@ const ViewPO = () => {
                             <InfoTableRow label1={t('modules:supplier_name') + ':'} value1={formData.supplier_name} label2={t('modules:credit_days_col') + ':'} value2={formData.credit_days} />
                             <InfoTableRow label1={t('common:address') + ':'} value1={formData.address} label2={t('modules:creation_date') + ':'} value2={formatDate(formData.creation_date)} />
                             <InfoTableRow label1={t('modules:po_expiry_date', 'PO Expiry Date') + ':'} value1={formatDate(formData.expiry_date)} label2={t('modules:gst_number_col') + ':'} value2={formData.gst_number} />
+                            <InfoTableRow label1={'Cost Centre:'} value1={purchaseOrder?.costCentre?.costCentreName || '-'} label2={'Vertical:'} value2={purchaseOrder?.department?.departmentName || '-'} />
+                            <InfoTableRow label1={'Owner:'} value1={purchaseOrder?.owner?.name ? `${purchaseOrder.owner.name}${purchaseOrder.owner.employeeCode ? ` (${purchaseOrder.owner.employeeCode})` : ''}` : '-'} label2={''} value2={''} />
                         </div>
                     </div>
                 )}

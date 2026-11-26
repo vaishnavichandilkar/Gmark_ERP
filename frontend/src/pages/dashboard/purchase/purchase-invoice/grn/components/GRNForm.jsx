@@ -6,6 +6,13 @@ import GRNMultiSelect from './GRNMultiSelect';
 import { useTranslation } from 'react-i18next';
 import { toDisplayDate } from '@/utils/dateUtils';
 import DateInput from '@/components/common/DateInput';
+import axiosInstance from '@/services/axiosInstance';
+import AddCostCentreModal from '@/components/common/AddCostCentreModal';
+import AddOwnerModal from '@/components/common/AddOwnerModal';
+import CostCentreSelect from '@/components/common/CostCentreSelect';
+import VerticalSelect from '@/components/common/VerticalSelect';
+import OwnerSelect from '@/components/common/OwnerSelect';
+import { doesEmployeeMatchVertical } from '@/utils/verticalUtils';
 
 const GRNForm = ({
     formData,
@@ -17,12 +24,14 @@ const GRNForm = ({
     pos,
     challans = [],
     errors,
+    setErrors,
     challanDateRef,
     minDate,
     maxDate,
     isDocumentDateReadOnly = false,
     type = 'GRN',
-    onAddSupplier
+    onAddSupplier,
+    onSaveDraft
 }) => {
     const { t } = useTranslation(['common', 'modules']);
     const isGRN = type === 'GRN';
@@ -31,6 +40,106 @@ const GRNForm = ({
     const fieldForNumber = isGRN ? 'supplier_challan_number' : 'supplier_invoice_number';
     const [supplierSearch, setSupplierSearch] = useState(formData.supplier_name || '');
     const [isSupplierDropdownOpen, setIsSupplierDropdownOpen] = useState(false);
+    const [costCentres, setCostCentres] = useState([]);
+    const [departments, setDepartments] = useState([]);
+    const [employees, setEmployees] = useState([]);
+    const [isAddCostCentreModalOpen, setIsAddCostCentreModalOpen] = useState(false);
+    const [isAddOwnerModalOpen, setIsAddOwnerModalOpen] = useState(false);
+
+    const selectedVertical = useMemo(() => {
+        return departments.find(d => String(d.id) === String(formData.department_id));
+    }, [departments, formData.department_id]);
+
+    const filteredEmployees = useMemo(() => {
+        if (!formData.department_id || !selectedVertical) return [];
+        return employees.filter(emp => doesEmployeeMatchVertical(emp, selectedVertical));
+    }, [employees, formData.department_id, selectedVertical]);
+
+    const handleVerticalChange = (valOrEvent) => {
+        const newVerticalId = typeof valOrEvent === 'object' && valOrEvent?.target
+            ? valOrEvent.target.value
+            : (valOrEvent ? String(valOrEvent) : '');
+        setFormData(prev => {
+            const newVertObj = departments.find(d => String(d.id) === String(newVerticalId));
+            const currentOwner = employees.find(emp => String(emp.id) === String(prev.owner_id));
+            const keepOwner = Boolean(currentOwner && newVertObj && doesEmployeeMatchVertical(currentOwner, newVertObj));
+            return {
+                ...prev,
+                department_id: newVerticalId,
+                owner_id: keepOwner ? prev.owner_id : ''
+            };
+        });
+        if (errors?.department_id && setErrors) {
+            setErrors(prev => ({ ...prev, department_id: '' }));
+        }
+    };
+
+    React.useEffect(() => {
+        if (!selectedVertical || !formData.owner_id || employees.length === 0) return;
+        const isValidForVertical = filteredEmployees.some(emp => String(emp.id) === String(formData.owner_id));
+        const existsInActive = employees.some(emp => String(emp.id) === String(formData.owner_id));
+        if (existsInActive && !isValidForVertical) {
+            setFormData(prev => ({ ...prev, owner_id: '' }));
+        }
+    }, [selectedVertical, filteredEmployees, employees, formData.owner_id]);
+
+    React.useEffect(() => {
+        const fetchMasters = async () => {
+            try {
+                const [ccRes, deptRes, empRes] = await Promise.all([
+                    axiosInstance.get('/masters/cost-centre-master'),
+                    axiosInstance.get('/masters/department-master'),
+                    axiosInstance.get('/masters/employee-master'),
+                ]);
+                const ccList = Array.isArray(ccRes.data) ? ccRes.data : (Array.isArray(ccRes.data?.data) ? ccRes.data.data : []);
+                const deptList = Array.isArray(deptRes.data) ? deptRes.data : (Array.isArray(deptRes.data?.data) ? deptRes.data.data : []);
+                const empList = Array.isArray(empRes.data) ? empRes.data : (Array.isArray(empRes.data?.data) ? empRes.data.data : []);
+                const activeDepts = deptList.filter(d => d.status === 'ACTIVE' || !d.status);
+                const activeEmps = empList.filter(e => e.status === 'ACTIVE' || !e.status);
+                setCostCentres(ccList.filter(c => c.status === 'ACTIVE' || !c.status));
+                setDepartments(activeDepts);
+                setEmployees(activeEmps);
+
+                setFormData(prev => {
+                    // Ensure department_id aligns if owner_id was restored
+                    if (prev.owner_id) {
+                        const restoredEmp = activeEmps.find(e => String(e.id) === String(prev.owner_id));
+                        if (restoredEmp) {
+                            const matchedVert = activeDepts.find(d => doesEmployeeMatchVertical(restoredEmp, d));
+                            if (matchedVert && String(matchedVert.id) !== String(prev.department_id)) {
+                                return { ...prev, department_id: String(matchedVert.id) };
+                            }
+                        }
+                    }
+
+                    if (prev.department_id || prev.owner_id) return prev;
+                    const sp = new URLSearchParams(window.location.search);
+                    if (sp.get('restore') === 'true' || sp.get('newDepartmentId') || sp.get('newOwnerId')) {
+                        return prev;
+                    }
+
+                    const loggedUser = JSON.parse(localStorage.getItem('user') || '{}');
+                    const matchedEmp = activeEmps.find(e => 
+                        (loggedUser.id && e.userId === loggedUser.id) ||
+                        (loggedUser.name && e.name?.toLowerCase() === loggedUser.name?.toLowerCase()) ||
+                        (loggedUser.email && (e.personalEmail === loggedUser.email || e.companyEmail === loggedUser.email))
+                    );
+                    if (matchedEmp) {
+                        const matchedVert = activeDepts.find(d => doesEmployeeMatchVertical(matchedEmp, d));
+                        return {
+                            ...prev,
+                            department_id: matchedVert ? String(matchedVert.id) : '',
+                            owner_id: matchedVert ? String(matchedEmp.id) : ''
+                        };
+                    }
+                    return prev;
+                });
+            } catch (err) {
+                console.error("Error fetching master dropdowns in GRNForm:", err);
+            }
+        };
+        fetchMasters();
+    }, []);
 
     // Dynamic Label Correction
     const displayDateLabel = isGRN ? t('modules:supplier_challan_no', 'Supplier Challan') : t('modules:supplier_invoice_no', 'Supplier Invoice');
@@ -265,7 +374,60 @@ const GRNForm = ({
                     isLocked={true}
                     onChange={() => {}}
                 />
+
+                {/* 9. Cost Centre * (Right-hand slot next to Booking Date) */}
+                <CostCentreSelect
+                    value={formData.cost_centre_id}
+                    onChange={(val) => {
+                        setFormData(prev => ({ ...prev, cost_centre_id: val }));
+                        if (errors?.cost_centre_id && setErrors) setErrors(prev => ({ ...prev, cost_centre_id: '' }));
+                    }}
+                    costCentres={costCentres}
+                    onCostCentreCreated={(newCC) => {
+                        setCostCentres(prev => [...prev, newCC]);
+                        setFormData(prev => ({ ...prev, cost_centre_id: String(newCC.id) }));
+                        if (errors?.cost_centre_id && setErrors) setErrors(prev => ({ ...prev, cost_centre_id: '' }));
+                    }}
+                    onSaveDraft={onSaveDraft}
+                    error={errors?.cost_centre_id}
+                />
+
+                {/* 10. Vertical * (Left) */}
+                <VerticalSelect
+                    value={formData.department_id}
+                    onChange={(val) => handleVerticalChange(val)}
+                    departments={departments}
+                    onSaveDraft={onSaveDraft}
+                    error={errors?.department_id}
+                />
+
+                {/* 11. Owner * (Right) */}
+                <OwnerSelect
+                    value={formData.owner_id}
+                    onChange={(val) => {
+                        setFormData(prev => ({ ...prev, owner_id: val }));
+                        if (errors?.owner_id && setErrors) setErrors(prev => ({ ...prev, owner_id: '' }));
+                    }}
+                    employees={filteredEmployees}
+                    allEmployees={employees}
+                    selectedVertical={selectedVertical}
+                    hasVertical={Boolean(formData.department_id)}
+                    onSaveDraft={onSaveDraft}
+                    error={errors?.owner_id}
+                />
             </div>
+
+            {/* Quick Add Modals */}
+            <AddOwnerModal
+                isOpen={isAddOwnerModalOpen}
+                onClose={() => setIsAddOwnerModalOpen(false)}
+                defaultVertical={selectedVertical}
+                verticalList={departments}
+                onSuccess={(newEmp) => {
+                    setEmployees(prev => [newEmp, ...prev]);
+                    setFormData(prev => ({ ...prev, owner_id: String(newEmp.id) }));
+                }}
+            />
         </div>
     );
 };

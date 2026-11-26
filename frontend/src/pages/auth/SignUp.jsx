@@ -300,8 +300,8 @@ const SignUp = () => {
     const [step, setStep] = useState(0);
 
     const handleBack = () => {
-        if (step === 0) {
-            navigate('/landing');
+        if (step <= 1) {
+            navigate('/login');
         } else {
             setSearchParams({ step: (step - 1).toString() });
         }
@@ -1320,7 +1320,19 @@ const SignUp = () => {
             }
             <RegistrationSuccessModal
                 isOpen={isSuccessModalOpen}
-                onContinue={() => navigate('/application-status')}
+                onContinue={() => {
+                    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+                    const updatedUser = {
+                        ...currentUser,
+                        isFirstTimeOnboardingComplete: true,
+                        isOnboarded: true,
+                        approvalStatus: 'APPROVED',
+                        isFirstApprovalLogin: false,
+                        role: 'SELLER'
+                    };
+                    localStorage.setItem('user', JSON.stringify(updatedUser));
+                    navigate('/seller/reports', { replace: true });
+                }}
             />
         </AuthLayout >
     );

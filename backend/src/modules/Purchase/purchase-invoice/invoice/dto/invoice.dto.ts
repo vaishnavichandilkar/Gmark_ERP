@@ -172,6 +172,18 @@ export class CreatePurchaseInvoiceDto {
   @IsOptional()
   challanNumbers?: string[];
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  ownerId?: number;
+
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
@@ -265,6 +277,18 @@ export class UpdatePurchaseInvoiceDto {
   @IsArray()
   @IsString({ each: true })
   challanNumbers?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  ownerId?: number;
 
   @ApiProperty({ required: false })
   @IsOptional()

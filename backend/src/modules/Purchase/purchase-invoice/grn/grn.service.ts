@@ -108,7 +108,7 @@ export class GrnService implements OnModuleInit {
       poDate.setHours(0, 0, 0, 0);
       const grnOnlyDate = new Date(grnDate);
       grnOnlyDate.setHours(0, 0, 0, 0);
-      
+
       if (grnOnlyDate < poDate || grnDate > today) {
         throw new BadRequestException('Supplier Challan Date must be between PO Date and Current Date.');
       }
@@ -170,8 +170,8 @@ export class GrnService implements OnModuleInit {
 
     // Fetch user's registered GST
     const userGstDoc = await this.prisma.sellerDocument.findFirst({
-        where: { uploadedByUserId: userId, type: 'GST', url: 'N/A' },
-        select: { name: true }
+      where: { uploadedByUserId: userId, type: 'GST', url: 'N/A' },
+      select: { name: true }
     });
     const userGst = userGstDoc?.name;
 
@@ -184,14 +184,14 @@ export class GrnService implements OnModuleInit {
     let isInterState = false;
 
     if (isGstApplicable) {
-        const userCode = userGst ? userGst.substring(0, 2) : null;
-        const supplierCode = supplierGst.substring(0, 2);
+      const userCode = userGst ? userGst.substring(0, 2) : null;
+      const supplierCode = supplierGst.substring(0, 2);
 
-        if (userGst && /^\d{2}$/.test(userCode) && /^\d{2}$/.test(supplierCode)) {
-            isInterState = userCode !== supplierCode;
-        } else {
-            isInterState = companyState !== supplierState;
-        }
+      if (userGst && /^\d{2}$/.test(userCode) && /^\d{2}$/.test(supplierCode)) {
+        isInterState = userCode !== supplierCode;
+      } else {
+        isInterState = companyState !== supplierState;
+      }
     }
 
     let totalQuantity = 0;
@@ -320,9 +320,9 @@ export class GrnService implements OnModuleInit {
     const grandTotal = taxableAmount + expenseTotal + taxToAddToTotal + postGstChargeTotal;
 
     const lastGrn = await this.prisma.grn.findFirst({
-      where: { 
-        userId, 
-        supplierName: dto.supplierName, 
+      where: {
+        userId,
+        supplierName: dto.supplierName,
         id: existingId ? { not: existingId } : undefined,
         status: { not: 'DELETED' }
       },
@@ -368,7 +368,7 @@ export class GrnService implements OnModuleInit {
 
     if (po) {
       const totalPoQty = po.items.reduce((sum, item) => sum + item.quantity, 0);
-      
+
       const totalReceivedQty = (po.grn || []).reduce((sum, grn) => {
         return sum + (grn.items || []).reduce((iSum, i) => iSum + (Number(i.receivedQty) || 0), 0);
       }, 0);
@@ -382,9 +382,9 @@ export class GrnService implements OnModuleInit {
       let newStatus = po.status;
       if (consumedQty >= (totalPoQty - 0.001)) {
         if (totalInvoicedQty >= (totalPoQty - 0.001)) {
-            newStatus = 'INVOICE_COMPLETED';
+          newStatus = 'INVOICE_COMPLETED';
         } else {
-            newStatus = 'GRN_COMPLETED';
+          newStatus = 'GRN_COMPLETED';
         }
       } else if (consumedQty > 0) {
         newStatus = 'PARTIAL_GRN';
@@ -431,10 +431,19 @@ export class GrnService implements OnModuleInit {
             isRcm: totals.isRcm,
             userId,
             poId: (createDto.poId && !isNaN(Number(createDto.poId))) ? Number(createDto.poId) : null,
+            costCentreId: createDto.costCentreId ? Number(createDto.costCentreId) : null,
+            departmentId: createDto.departmentId ? Number(createDto.departmentId) : null,
+            ownerId: createDto.ownerId ? Number(createDto.ownerId) : null,
             items: { create: totals.itemsToCreate },
             expenses: { create: totals.expensesToCreate }
           },
-          include: { items: true, expenses: true },
+          include: {
+            items: true,
+            expenses: true,
+            costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+            department: { select: { id: true, departmentName: true, prefix: true } },
+            owner: { select: { id: true, name: true, employeeCode: true } }
+          },
         });
 
         if (createDto.poId) {
@@ -476,7 +485,7 @@ export class GrnService implements OnModuleInit {
 
     const filteredPos = pos.filter(po => {
       const totalPoQty = po.items.reduce((sum, item) => sum + item.quantity, 0);
-      
+
       const totalReceivedQty = po.grn.reduce((sum, grn) => {
         return sum + grn.items.reduce((iSum, i) => iSum + i.receivedQty, 0);
       }, 0);
@@ -506,8 +515,8 @@ export class GrnService implements OnModuleInit {
 
     // 2. Fetch all invoices that might refer to these GRNs
     const invoices = await this.prisma.purchaseInvoice.findMany({
-      where: { 
-        userId, 
+      where: {
+        userId,
         status: { not: 'DELETED' },
         ...(excludeInvoiceId ? { id: { not: excludeInvoiceId } } : {})
       },
@@ -517,7 +526,7 @@ export class GrnService implements OnModuleInit {
     // 3. Filter GRNs based on invoiced quantity
     return grns.filter(grn => {
       const totalGrnQty = grn.items.reduce((sum, item) => sum + item.receivedQty, 0);
-      
+
       // Calculate how much of this GRN has been invoiced
       const totalInvoicedQty = invoices.reduce((sum, inv) => {
         if (inv.challanNumber) {
@@ -537,30 +546,30 @@ export class GrnService implements OnModuleInit {
 
   async getReceivedQty(supplierName: string, productCode: string, userId: number, poNumber?: string) {
     const [grnSum, invSum] = await Promise.all([
-        this.prisma.grnItem.aggregate({
-          where: {
-            grn: {
-              userId,
-              supplierName: { equals: supplierName, mode: 'insensitive' },
-              poNumber: poNumber || undefined,
-              status: { not: 'DELETED' }
-            },
-            productCode
+      this.prisma.grnItem.aggregate({
+        where: {
+          grn: {
+            userId,
+            supplierName: { equals: supplierName, mode: 'insensitive' },
+            poNumber: poNumber || undefined,
+            status: { not: 'DELETED' }
           },
-          _sum: { receivedQty: true }
-        }),
-        this.prisma.purchaseInvoiceItem.aggregate({
-          where: {
-            purchaseInvoice: {
-              userId,
-              supplierName: { equals: supplierName, mode: 'insensitive' },
-              poNumber: poNumber || undefined,
-              status: { not: 'DELETED' }
-            },
-            productCode
+          productCode
+        },
+        _sum: { receivedQty: true }
+      }),
+      this.prisma.purchaseInvoiceItem.aggregate({
+        where: {
+          purchaseInvoice: {
+            userId,
+            supplierName: { equals: supplierName, mode: 'insensitive' },
+            poNumber: poNumber || undefined,
+            status: { not: 'DELETED' }
           },
-          _sum: { quantity: true }
-        })
+          productCode
+        },
+        _sum: { quantity: true }
+      })
     ]);
 
     const totalReceived = grnSum._sum.receivedQty || 0;
@@ -603,7 +612,13 @@ export class GrnService implements OnModuleInit {
     const [data, total, allMatching] = await Promise.all([
       this.prisma.grn.findMany({
         where,
-        include: { items: true, expenses: true },
+        include: {
+          items: true,
+          expenses: true,
+          costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+          department: { select: { id: true, departmentName: true, prefix: true } },
+          owner: { select: { id: true, name: true, employeeCode: true } }
+        },
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
@@ -678,7 +693,7 @@ export class GrnService implements OnModuleInit {
 
     return { ...grn, isInvoiced: isLinked };
   }
- 
+
   async update(id: number, updateDto: any, userId: number, uploadedFilePath?: string) {
     const existing = await this.findOne(id, userId);
     if (!existing) throw new NotFoundException(`GRN ID ${id} not found`);
@@ -726,6 +741,9 @@ export class GrnService implements OnModuleInit {
           gstNumber: updateDto.gstNumber ?? totals.supplierGst ?? existing.gstNumber,
           poId: updateDto.poId ?? existing.poId,
           poNumber: updateDto.poNumber ?? existing.poNumber,
+          costCentreId: updateDto.costCentreId !== undefined ? (updateDto.costCentreId ? Number(updateDto.costCentreId) : null) : existing.costCentreId,
+          departmentId: updateDto.departmentId !== undefined ? (updateDto.departmentId ? Number(updateDto.departmentId) : null) : existing.departmentId,
+          ownerId: updateDto.ownerId !== undefined ? (updateDto.ownerId ? Number(updateDto.ownerId) : null) : existing.ownerId,
           bookingDate: totals.bookingDate,
           totalQuantity: totals.totalQuantity,
           taxableAmount: totals.taxableAmount,
@@ -739,13 +757,19 @@ export class GrnService implements OnModuleInit {
           items: { create: totals.itemsToCreate },
           expenses: { create: totals.expensesToCreate }
         },
-        include: { items: true, expenses: true },
+        include: {
+          items: true,
+          expenses: true,
+          costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+          department: { select: { id: true, departmentName: true, prefix: true } },
+          owner: { select: { id: true, name: true, employeeCode: true } }
+        },
       });
 
       if (updated.poId) {
         await this.updatePOStatusAfterGrn(Number(updated.poId), tx);
       }
-      
+
       // If the poId changed, we might need to update the old PO too
       if (existing.poId && existing.poId !== updated.poId) {
         await this.updatePOStatusAfterGrn(Number(existing.poId), tx);
@@ -774,15 +798,15 @@ export class GrnService implements OnModuleInit {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.grn.update({ 
+      const updated = await tx.grn.update({
         where: { id },
         data: { status: 'DELETED' }
       });
-      
+
       if (updated.poId) {
         await this.updatePOStatusAfterGrn(Number(updated.poId), tx);
       }
-      
+
       return updated;
     });
   }

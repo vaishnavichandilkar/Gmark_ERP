@@ -64,6 +64,65 @@ export class AuthService {
         return this.generateTokens(user, roleType);
     }
 
+<<<<<<< Updated upstream
+=======
+    async loginWithPassword(dto: { identifier: string; password: string }) {
+        const identifier = dto.identifier.trim();
+        const cleanPhone = identifier.replace(/\D/g, '').slice(-10);
+
+        const user = await this.prisma.user.findFirst({
+            where: {
+                OR: [
+                    { email: identifier },
+                    { phone: identifier },
+                    ...(cleanPhone ? [{ phone: cleanPhone }] : []),
+                    { username: identifier },
+                ]
+            }
+        });
+
+        if (!user) {
+            throw new UnauthorizedException('Invalid credentials');
+        }
+
+        if (!user.passwordHash) {
+            throw new BadRequestException('Password not set for this account. Please use OTP login.');
+        }
+
+        const isPasswordMatch = await bcrypt.compare(dto.password, user.passwordHash);
+        if (!isPasswordMatch) {
+            throw new UnauthorizedException('Invalid credentials');
+        }
+
+        const roleType = user.role.toUpperCase();
+        this.verifyUserLoginStatus(user, roleType);
+
+        const effectiveAdminId = (roleType === 'USER' || roleType === 'OPERATOR') ? (user.adminId || user.id) : user.id;
+        await this.ensureDefaultUnits(effectiveAdminId);
+
+        return this.generateTokens(user, roleType);
+    }
+
+    private verifyUserLoginStatus(user: any, roleType: string) {
+        if (user.isBlocked || user.status === 'INACTIVE') {
+            throw new UnauthorizedException('Account is blocked or deactivated. Please contact administrator.');
+        }
+
+        if (roleType === 'ADMIN' || roleType === 'SELLER') {
+            // If the user has not onboarded yet (first time login), allow login to complete onboarding form
+            if (user.approvalStatus === 'PENDING' && user.onboarded_at) {
+                throw new UnauthorizedException('Admin account is pending Super Admin approval.');
+            }
+            if (user.approvalStatus === 'REJECTED') {
+                throw new UnauthorizedException(`Admin account application was rejected: ${user.rejectionReason || 'Contact Super Admin'}`);
+            }
+            if (user.approvalStatus === 'SUSPENDED') {
+                throw new UnauthorizedException('Admin account has been suspended by Super Admin.');
+            }
+        }
+    }
+
+>>>>>>> Stashed changes
     private async ensureDefaultUnits(userId: number) {
         const count = await this.prisma.unitMaster.count({
             where: { user_id: userId }
@@ -215,6 +274,9 @@ export class AuthService {
                 approvalStatus: user.approvalStatus,
                 rejectionReason: user.rejectionReason,
                 isFirstApprovalLogin: user.isFirstApprovalLogin,
+                isOnboarded: !!((user as any).isFirstTimeOnboardingComplete || user.onboarded_at),
+                isFirstTimeOnboardingComplete: !!(user as any).isFirstTimeOnboardingComplete,
+                onboarded_at: user.onboarded_at,
                 selectedLanguage: user.selected_language || 'Hindi',
             },
         };

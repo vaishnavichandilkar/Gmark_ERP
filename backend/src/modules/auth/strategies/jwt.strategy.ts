@@ -57,9 +57,36 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             select: { name: true }
         });
 
+<<<<<<< Updated upstream
         const userObj = {
             id: user.id,
             userId: user.id,
+=======
+        const tenantId = effectiveAdminId ?? user.id;
+
+        // Resolve linked EmployeeMaster & access profile if applicable
+        let employeeId: number | null = null;
+        if (user.username && tenantId) {
+            const linkedEmployee = await this.prisma.employeeMaster.findFirst({
+                where: { employeeCode: user.username, userId: tenantId },
+                include: { accessProfile: true },
+            });
+            if (linkedEmployee) {
+                if (linkedEmployee.accessProfile && !linkedEmployee.accessProfile.isAccessActive && roleUpper !== 'ADMIN' && roleUpper !== 'SELLER' && roleUpper !== 'SUPERADMIN') {
+                    throw new UnauthorizedException('User access has been deactivated. Please contact administrator.');
+                }
+                employeeId = linkedEmployee.id;
+            }
+        }
+
+        const userObj = {
+            id: tenantId,
+            userId: tenantId,
+            actualUserId: user.id,
+            employeeId,
+            adminId: user.adminId,
+            effectiveAdminId: tenantId,
+>>>>>>> Stashed changes
             jti: payload.jti,
             firstName: user.first_name,
             lastName: user.last_name,
@@ -73,7 +100,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             approvalStatus: user.approvalStatus || 'PENDING',
             rejectionReason: user.rejectionReason,
             isFirstApprovalLogin: user.isFirstApprovalLogin,
+<<<<<<< Updated upstream
             onboarded: !!user.onboarded_at,
+=======
+            isFirstTimeOnboardingComplete: (user as any).isFirstTimeOnboardingComplete ?? !!user.onboarded_at,
+            permissions: user.permissions || {},
+            onboarded: !!((user as any).isFirstTimeOnboardingComplete || user.onboarded_at),
+>>>>>>> Stashed changes
             shopDetail,
             gstNumber: gstDoc?.name || null
         };

@@ -156,6 +156,21 @@ export class CreateSalesOrderDto {
     poDate?: string;
 
     @ApiPropertyOptional()
+    @IsInt()
+    @IsOptional()
+    costCentreId?: number;
+
+    @ApiPropertyOptional()
+    @IsInt()
+    @IsOptional()
+    departmentId?: number;
+
+    @ApiPropertyOptional()
+    @IsInt()
+    @IsOptional()
+    salespersonId?: number;
+
+    @ApiPropertyOptional()
     @IsDateString()
     @IsOptional()
     poExpiryDate?: string;
@@ -246,6 +261,21 @@ export class UpdateSalesOrderDto {
     @IsOptional()
     @IsDateString()
     poExpiryDate?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsInt()
+    costCentreId?: number;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsInt()
+    departmentId?: number;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsInt()
+    salespersonId?: number;
 
     @ApiProperty({ enum: SOStatus, required: false })
     @IsOptional()

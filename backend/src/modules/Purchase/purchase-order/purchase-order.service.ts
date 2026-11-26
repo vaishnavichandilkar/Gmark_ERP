@@ -98,6 +98,7 @@ export class PurchaseOrderService {
     const totalTax = items.reduce((sum, item) => sum + item.taxAmount, 0);
     const totalAmt = items.reduce((sum, item) => sum + item.totalAmount, 0);
 
+<<<<<<< Updated upstream
     const po = await this.prisma.purchaseOrder.create({
       data: {
         poNumber: createDto.poNumber || poNumber,
@@ -113,6 +114,48 @@ export class PurchaseOrderService {
         items: { create: items },
       },
       include: { items: true },
+=======
+    return this.prisma.$transaction(async (tx) => {
+      // Concurrency lock scoped to tenant/user
+      try {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('po_' || ${userId}::text))`;
+      } catch {
+        // Fallback gracefully if mock or unsupported
+      }
+
+      const poNumber = createDto.poNumber?.trim()
+        ? createDto.poNumber.trim()
+        : await this.getNextNumber(userId, tx);
+
+      try {
+        const po = await tx.purchaseOrder.create({
+          data: {
+            poNumber,
+            supplierName: supplier.accountName,
+            address: createDto.address || '',
+            gstNumber: createDto.gstNo,
+            creditDays: createDto.creditDays,
+            poCreationDate: createDto.poCreationDate ? new Date(createDto.poCreationDate) : new Date(),
+            expiryDate: new Date(createDto.expiryDate),
+            costCentreId: createDto.costCentreId ? Number(createDto.costCentreId) : null,
+            departmentId: createDto.departmentId ? Number(createDto.departmentId) : null,
+            ownerId: createDto.ownerId ? Number(createDto.ownerId) : null,
+            taxAmount: totalTax,
+            totalAmount: totalAmt,
+            userId,
+            items: { create: items },
+          },
+          include: { items: true },
+        });
+
+        return po;
+      } catch (err: any) {
+        if (err.code === 'P2002') {
+          throw new BadRequestException(`Purchase order number "${poNumber}" already exists.`);
+        }
+        throw err;
+      }
+>>>>>>> Stashed changes
     });
 
     return po;
@@ -158,6 +201,9 @@ export class PurchaseOrderService {
       where,
       include: { 
         items: true,
+        costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+        department: { select: { id: true, departmentName: true, prefix: true } },
+        owner: { select: { id: true, name: true, employeeCode: true } },
         grn: { where: { status: { not: 'DELETED' } }, include: { items: true } },
         purchaseInvoices: { where: { status: { not: 'DELETED' } }, include: { items: true } }
       },
@@ -170,6 +216,9 @@ export class PurchaseOrderService {
       where: { id, userId },
       include: { 
         items: true,
+        costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+        department: { select: { id: true, departmentName: true, prefix: true } },
+        owner: { select: { id: true, name: true, employeeCode: true } },
         grn: { where: { status: { not: 'DELETED' } }, include: { items: true } },
         purchaseInvoices: { where: { status: { not: 'DELETED' } }, include: { items: true } }
       },
@@ -242,6 +291,9 @@ export class PurchaseOrderService {
           expiryDate: updateDto.expiryDate
             ? new Date(updateDto.expiryDate)
             : existing.expiryDate,
+          ...(updateDto.costCentreId !== undefined ? { costCentreId: updateDto.costCentreId ? Number(updateDto.costCentreId) : null } : {}),
+          ...(updateDto.departmentId !== undefined ? { departmentId: updateDto.departmentId ? Number(updateDto.departmentId) : null } : {}),
+          ...(updateDto.ownerId !== undefined ? { ownerId: updateDto.ownerId ? Number(updateDto.ownerId) : null } : {}),
           status: updateDto.status ?? existing.status,
           ...(totalTax !== undefined ? { taxAmount: totalTax } : {}),
           ...(totalAmt !== undefined ? { totalAmount: totalAmt } : {}),

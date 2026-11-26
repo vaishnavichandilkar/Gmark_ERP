@@ -21,6 +21,11 @@ import { FinanceModule } from './modules/Finance/finance.module';
 import { LedgerModule } from './modules/Ledger/ledger.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
+<<<<<<< Updated upstream
+=======
+import { UserManagementModule } from './modules/user-management/user-management.module';
+import { AccessControlModule } from './modules/access-control/access-control.module';
+>>>>>>> Stashed changes
 import { AppController } from './app.controller';
 import { ImportValidationModule } from './common/services/import-validation.module';
 
@@ -35,6 +40,11 @@ import { ImportValidationModule } from './common/services/import-validation.modu
         QueueModule,
         ImportValidationModule,
         AuthModule,
+<<<<<<< Updated upstream
+=======
+        UserManagementModule,
+        AccessControlModule,
+>>>>>>> Stashed changes
         UploadModule,
         BusinessModule,
         OnboardingModule,

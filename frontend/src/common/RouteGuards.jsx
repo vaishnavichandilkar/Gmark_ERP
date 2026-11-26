@@ -9,7 +9,7 @@ export const Placeholder = ({ title, subtitle }) => (
       <h1 className="text-[24px] md:text-[28px] font-bold text-[#111827] tracking-tight">{title}</h1>
       {subtitle && <p className="text-[14px] md:text-[16px] text-[#6B7280] font-medium">{subtitle}</p>}
     </div>
-    
+
     <div className="flex items-center justify-center flex-1 min-h-[50vh]">
       <div className="text-center">
         <h2 className="text-2xl font-bold text-gray-800 mb-2">{title}</h2>
@@ -33,7 +33,15 @@ export const InitialRedirect = () => {
     if (role === "SUPERADMIN")
       return <Navigate to="/superadmin/dashboard" replace />;
 
+<<<<<<< Updated upstream
     if (role === "SELLER") {
+=======
+    if (role === "SELLER" || role === "ADMIN") {
+      const isOnboarded = user.isOnboarded === true || user.onboarded === true || user.isFirstTimeOnboardingComplete === true;
+      if (!isOnboarded) {
+        return <Navigate to="/signup?step=1" replace />;
+      }
+>>>>>>> Stashed changes
       if (user.approvalStatus !== "APPROVED" || user.isFirstApprovalLogin) {
         return <Navigate to="/application-status" replace />;
       }
@@ -60,9 +68,20 @@ export const AuthGuard = () => {
     if (role === "SUPERADMIN")
       return <Navigate to="/superadmin/dashboard" replace />;
 
+<<<<<<< Updated upstream
     // Strictly block sellers from Auth flow if they are in PENDING, REJECTED, or first-time APPROVED
     // EXCEPT when they are on the signup page to correct and resubmit a rejected application.
     if (role === "SELLER") {
+=======
+    if (role === "SELLER" || role === "ADMIN") {
+      const isOnboarded = user.isOnboarded === true || user.onboarded === true || user.isFirstTimeOnboardingComplete === true;
+      if (!isOnboarded) {
+        if (location.pathname === "/signup") {
+          return <Outlet />;
+        }
+        return <Navigate to="/signup?step=1" replace />;
+      }
+>>>>>>> Stashed changes
       if (user.approvalStatus !== "APPROVED" || user.isFirstApprovalLogin) {
         if (location.pathname === "/signup" && user.approvalStatus === "REJECTED") {
           return <Outlet />;

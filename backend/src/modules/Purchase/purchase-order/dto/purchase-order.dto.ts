@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, ValidateNested } from 'class-validator';
 
@@ -99,6 +99,24 @@ export class CreatePurchaseOrderDto {
   @IsOptional()
   gstNo?: string;
 
+  @ApiPropertyOptional()
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  @IsInt()
+  @IsOptional()
+  @Type(() => Number)
+  ownerId?: number;
+
 
 
   @ApiProperty()
@@ -142,6 +160,24 @@ export class UpdatePurchaseOrderDto {
   @IsOptional()
   @IsString()
   gstNo?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  costCentreId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  departmentId?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  ownerId?: number;
 
 
 

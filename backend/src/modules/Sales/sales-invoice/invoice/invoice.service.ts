@@ -658,6 +658,19 @@ export class SalesInvoiceService {
       const soId = createDto.soId || (soNumbersArr.length === 1 && !isNaN(Number(soNumbersArr[0])) ? Number(soNumbersArr[0]) : null);
 
       return await this.prisma.$transaction(async (tx) => {
+        let costCentreId = createDto.costCentreId ? Number(createDto.costCentreId) : undefined;
+        let departmentId = createDto.departmentId ? Number(createDto.departmentId) : undefined;
+        let salespersonId = createDto.salespersonId ? Number(createDto.salespersonId) : undefined;
+
+        if (soId && (!costCentreId || !departmentId || !salespersonId)) {
+          const linkedSo = await tx.salesOrder.findUnique({ where: { id: soId } });
+          if (linkedSo) {
+            costCentreId = costCentreId || linkedSo.costCentreId || undefined;
+            departmentId = departmentId || linkedSo.departmentId || undefined;
+            salespersonId = salespersonId || linkedSo.salespersonId || undefined;
+          }
+        }
+
         const inv = await tx.salesInvoice.create({
           data: {
             invoiceNumber: createDto.invoiceNumber || invoiceNumber,
@@ -667,6 +680,9 @@ export class SalesInvoiceService {
             bookingDate: (createDto.bookingDate && createDto.bookingDate.trim() !== "") ? new Date(createDto.bookingDate) : new Date(),
             customerId: customer.id,
             soId: soId,
+            costCentreId,
+            departmentId,
+            salespersonId,
             customerName: customer.accountName,
             address,
             creditDays,
@@ -724,7 +740,13 @@ export class SalesInvoiceService {
     const [data, total, allMatching] = await Promise.all([
       this.prisma.salesInvoice.findMany({
         where,
-        include: { items: true, expenses: true },
+        include: {
+          items: true,
+          expenses: true,
+          costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+          department: { select: { id: true, departmentName: true, prefix: true } },
+          salesperson: { select: { id: true, name: true, employeeCode: true } }
+        },
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
@@ -831,7 +853,13 @@ export class SalesInvoiceService {
   async findOne(id: number, userId: number) {
     const invoice = await this.prisma.salesInvoice.findUnique({
       where: { id, userId },
-      include: { items: true, expenses: true },
+      include: {
+        items: true,
+        expenses: true,
+        costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+        department: { select: { id: true, departmentName: true, prefix: true } },
+        salesperson: { select: { id: true, name: true, employeeCode: true } }
+      },
     });
     if (!invoice) throw new NotFoundException(`Invoice ID ${id} not found or access denied`);
 
@@ -883,7 +911,13 @@ export class SalesInvoiceService {
     try {
       const existing = await this.prisma.salesInvoice.findUnique({
       where: { id, userId },
-      include: { items: true, expenses: true },
+      include: {
+        items: true,
+        expenses: true,
+        costCentre: { select: { id: true, costCentreName: true, prefix: true } },
+        department: { select: { id: true, departmentName: true, prefix: true } },
+        salesperson: { select: { id: true, name: true, employeeCode: true } }
+      },
     });
     if (!existing) throw new NotFoundException(`Invoice ID ${id} not found or access denied`);
 
@@ -1069,6 +1103,9 @@ export class SalesInvoiceService {
           challanNumber: updateDto.challanNumbers !== undefined ? (resolvedChallanNumbers.length > 0 ? resolvedChallanNumbers.join(',') : null) : undefined,
           soId: updateDto.soId ?? (updateDto.soNumbers !== undefined ? (resolvedSoNumbers.length === 1 && !isNaN(Number(resolvedSoNumbers[0])) ? Number(resolvedSoNumbers[0]) : null) : existing.soId),
           status: updateDto.status as any,
+          costCentreId: existing.costCentreId || (updateDto.costCentreId ? Number(updateDto.costCentreId) : undefined),
+          departmentId: existing.departmentId || (updateDto.departmentId ? Number(updateDto.departmentId) : undefined),
+          salespersonId: existing.salespersonId || (updateDto.salespersonId ? Number(updateDto.salespersonId) : undefined),
           taxableAmount: totalTaxable,
           cgstAmount: cgst,
           sgstAmount: sgst,
