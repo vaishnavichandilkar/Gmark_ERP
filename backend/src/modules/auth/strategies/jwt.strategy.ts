@@ -40,28 +40,42 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             where: { id: payload.sub },
         });
 
-        if (!user || user.isBlocked) {
-            throw new UnauthorizedException('Account blocked or not found');
+        if (!user || user.isBlocked || user.status === 'INACTIVE') {
+            throw new UnauthorizedException('Account blocked, inactive, or not found');
         }
 
-        const userProfile = await this.prisma.userProfile.findUnique({
+        const roleUpper = user.role.toUpperCase();
+        let effectiveAdminId: number | null = null;
+        if (roleUpper === 'SUPERADMIN') {
+            effectiveAdminId = null;
+        } else if (roleUpper === 'ADMIN' || roleUpper === 'SELLER') {
+            effectiveAdminId = user.id;
+        } else if (roleUpper === 'USER' || roleUpper === 'OPERATOR') {
+            effectiveAdminId = user.adminId || user.id;
+            // Also check parent admin status if sub-user
+            if (user.adminId) {
+                const parentAdmin = await this.prisma.user.findUnique({
+                    where: { id: user.adminId }
+                });
+                if (!parentAdmin || parentAdmin.isBlocked || parentAdmin.status === 'INACTIVE' || parentAdmin.approvalStatus !== 'APPROVED') {
+                    throw new UnauthorizedException('Parent admin account is inactive or not approved');
+                }
+            }
+        }
+
+        const userProfile = user.phone ? await this.prisma.userProfile.findUnique({
             where: { phone_number: user.phone }
-        });
+        }) : null;
 
         const shopDetail = await this.prisma.shopDetail.findUnique({
-            where: { userId: user.id }
+            where: { userId: effectiveAdminId || user.id }
         });
 
         const gstDoc = await this.prisma.sellerDocument.findFirst({
-            where: { uploadedByUserId: user.id, type: 'GST', url: 'N/A' },
+            where: { uploadedByUserId: effectiveAdminId || user.id, type: 'GST', url: 'N/A' },
             select: { name: true }
         });
 
-<<<<<<< Updated upstream
-        const userObj = {
-            id: user.id,
-            userId: user.id,
-=======
         const tenantId = effectiveAdminId ?? user.id;
 
         // Resolve linked EmployeeMaster & access profile if applicable
@@ -86,27 +100,24 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             employeeId,
             adminId: user.adminId,
             effectiveAdminId: tenantId,
->>>>>>> Stashed changes
             jti: payload.jti,
             firstName: user.first_name,
             lastName: user.last_name,
             phone: user.phone,
-            name: userProfile?.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.phone,
+            name: userProfile?.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.phone || user.username,
             email: userProfile?.email || user.email,
             username: user.username || user.phone,
             profileImage: userProfile?.profile_image,
-            role: user.role.toUpperCase(),
+            role: roleUpper,
+            rawRole: roleUpper,
+            status: user.status,
             isApproved: user.isApproved,
             approvalStatus: user.approvalStatus || 'PENDING',
             rejectionReason: user.rejectionReason,
             isFirstApprovalLogin: user.isFirstApprovalLogin,
-<<<<<<< Updated upstream
-            onboarded: !!user.onboarded_at,
-=======
             isFirstTimeOnboardingComplete: (user as any).isFirstTimeOnboardingComplete ?? !!user.onboarded_at,
             permissions: user.permissions || {},
             onboarded: !!((user as any).isFirstTimeOnboardingComplete || user.onboarded_at),
->>>>>>> Stashed changes
             shopDetail,
             gstNumber: gstDoc?.name || null
         };

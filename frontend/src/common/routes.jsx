@@ -23,15 +23,10 @@ const UnitMaster = lazy(() => import("../pages/dashboard/masters/UnitMaster"));
 const CategoryMaster = lazy(() => import("../pages/dashboard/masters/CategoryMaster"));
 const ProductMaster = lazy(() => import("../pages/dashboard/masters/ProductMaster"));
 const HSNMasterPage = lazy(() => import("../pages/dashboard/masters/HSNMasterPage"));
-<<<<<<< Updated upstream
-=======
 const EmployeeMaster = lazy(() => import("../pages/dashboard/masters/EmployeeMaster"));
 const DepartmentMaster = lazy(() => import("../pages/dashboard/masters/DepartmentMaster"));
 const CostCentreMaster = lazy(() => import("../pages/dashboard/masters/CostCentreMaster"));
-const ShiftMaster = lazy(() => import("../pages/dashboard/masters/ShiftMaster"));
 const AssetMaster = lazy(() => import("../pages/dashboard/masters/AssetMaster"));
-const ComingSoonMaster = lazy(() => import("../pages/dashboard/masters/components/ComingSoonMaster"));
->>>>>>> Stashed changes
 
 // Purchase Pages
 const PurchaseLayout = lazy(() => import("../pages/dashboard/purchase/PurchaseLayout"));
@@ -210,8 +205,6 @@ export const router = createBrowserRouter([
                       { path: "edit/:id", element: <HSNMasterPage /> },
                     ],
                   },
-<<<<<<< Updated upstream
-=======
                   {
                     path: "employee-master",
                     children: [
@@ -240,23 +233,6 @@ export const router = createBrowserRouter([
                     ],
                   },
                   {
-                    path: "shift-master",
-                    children: [
-                      { index: true, element: <ShiftMaster /> },
-                      { path: "add", element: <ShiftMaster /> },
-                      { path: "view/:id", element: <ShiftMaster /> },
-                      { path: "edit/:id", element: <ShiftMaster /> },
-                    ],
-                  },
-                  {
-                    path: "tds-master",
-                    element: <ComingSoonMaster title="TDS Master" />,
-                  },
-                  {
-                    path: "project-master",
-                    element: <ComingSoonMaster title="Project Master" />,
-                  },
-                  {
                     path: "asset-master",
                     children: [
                       { index: true, element: <AssetMaster /> },
@@ -265,7 +241,6 @@ export const router = createBrowserRouter([
                       { path: "edit/:id", element: <AssetMaster /> },
                     ],
                   },
->>>>>>> Stashed changes
                 ],
               },
               {

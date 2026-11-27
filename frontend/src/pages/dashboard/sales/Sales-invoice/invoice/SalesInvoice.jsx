@@ -2,7 +2,6 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
-<<<<<<< Updated upstream
   Plus,
   Search,
   Download,
@@ -19,26 +18,6 @@ import {
   Upload,
   FileEdit,
   Printer
-=======
-    Plus,
-    Search,
-    Download,
-    Filter,
-    MoreVertical,
-    X,
-    FileText,
-    FileSpreadsheet,
-    Eye,
-    ArrowLeft,
-    ArrowRight,
-    ChevronsLeft,
-    ChevronsRight,
-    RefreshCw,
-    Trash2,
-    Upload,
-    FileEdit,
-    Printer
->>>>>>> Stashed changes
 } from "lucide-react";
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';

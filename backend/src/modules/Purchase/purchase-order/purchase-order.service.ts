@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { CreatePurchaseOrderDto, UpdatePurchaseOrderDto } from './dto/purchase-order.dto';
 import * as ExcelJS from 'exceljs';
@@ -10,12 +11,12 @@ import { ImportValidationService } from '../../../common/services/import-validat
 const isValidGst = (gst?: string | null): boolean => {
   return Boolean(
     gst &&
-      gst.trim() !== '-' &&
-      gst.trim() !== '' &&
-      gst.trim().toUpperCase() !== 'N/A' &&
-      gst.trim().toUpperCase() !== 'NOT AVAILABLE' &&
-      gst.trim().toUpperCase() !== 'NOT AVAILABLE' &&
-      gst.trim().length >= 10
+    gst.trim() !== '-' &&
+    gst.trim() !== '' &&
+    gst.trim().toUpperCase() !== 'N/A' &&
+    gst.trim().toUpperCase() !== 'NOT AVAILABLE' &&
+    gst.trim().toUpperCase() !== 'NOT AVAILABLE' &&
+    gst.trim().length >= 10
   );
 };
 
@@ -24,19 +25,42 @@ export class PurchaseOrderService {
   constructor(
     private prisma: PrismaService,
     private importValidator: ImportValidationService,
-  ) {}
+  ) { }
 
-  async getNextNumber(userId: number): Promise<string> {
-    const last = await this.prisma.purchaseOrder.findFirst({
-      where: { userId, poNumber: { startsWith: 'PO-' } },
-      orderBy: { poNumber: 'desc' },
-      select: { poNumber: true },
-    });
-
-    if (!last) return 'PO-0001';
-    const num = parseInt(last.poNumber.replace('PO-', ''), 10);
-    if (isNaN(num)) return 'PO-0001';
-    return `PO-${(num + 1).toString().padStart(4, '0')}`;
+  async getNextNumber(userId: number, tx?: Prisma.TransactionClient): Promise<string> {
+    const client = tx || this.prisma;
+    try {
+      const res = await client.$queryRaw<Array<{ max_num: number | null }>>`
+        SELECT COALESCE(MAX(NULLIF(regexp_replace("poNumber", '^PO-', ''), '')::INTEGER), 0) AS max_num
+        FROM "purchase_orders"
+        WHERE "userId" = ${userId} AND "poNumber" ~ '^PO-[0-9]+$'
+      `;
+      const max = res && res[0] && res[0].max_num !== null ? Number(res[0].max_num) : 0;
+      let nextNumber = max + 1;
+      let candidate = `PO-${nextNumber.toString().padStart(4, '0')}`;
+      while (await client.purchaseOrder.findFirst({ where: { userId, poNumber: candidate } })) {
+        nextNumber++;
+        candidate = `PO-${nextNumber.toString().padStart(4, '0')}`;
+      }
+      return candidate;
+    } catch {
+      const records = await client.purchaseOrder.findMany({
+        where: { userId, poNumber: { startsWith: 'PO-' } },
+        select: { poNumber: true },
+      });
+      let max = 0;
+      for (const r of records) {
+        const num = parseInt(r.poNumber.replace(/^PO-/, ''), 10);
+        if (!isNaN(num) && num > max) max = num;
+      }
+      let nextNumber = max + 1;
+      let candidate = `PO-${nextNumber.toString().padStart(4, '0')}`;
+      while (await client.purchaseOrder.findFirst({ where: { userId, poNumber: candidate } })) {
+        nextNumber++;
+        candidate = `PO-${nextNumber.toString().padStart(4, '0')}`;
+      }
+      return candidate;
+    }
   }
 
   async getSupplierDetails(supplierId: number, userId: number) {
@@ -60,8 +84,6 @@ export class PurchaseOrderService {
   }
 
   async create(createDto: CreatePurchaseOrderDto, userId: number) {
-    const poNumber = await this.getNextNumber(userId);
-
     const supplier = await this.prisma.accountMaster.findFirst({
       where: { id: createDto.supplierId, userId },
     });
@@ -98,23 +120,6 @@ export class PurchaseOrderService {
     const totalTax = items.reduce((sum, item) => sum + item.taxAmount, 0);
     const totalAmt = items.reduce((sum, item) => sum + item.totalAmount, 0);
 
-<<<<<<< Updated upstream
-    const po = await this.prisma.purchaseOrder.create({
-      data: {
-        poNumber: createDto.poNumber || poNumber,
-        supplierName: supplier.accountName,
-        address: createDto.address || '',
-        gstNumber: createDto.gstNo,
-        creditDays: createDto.creditDays,
-        poCreationDate: createDto.poCreationDate ? new Date(createDto.poCreationDate) : new Date(),
-        expiryDate: new Date(createDto.expiryDate),
-        taxAmount: totalTax,
-        totalAmount: totalAmt,
-        userId,
-        items: { create: items },
-      },
-      include: { items: true },
-=======
     return this.prisma.$transaction(async (tx) => {
       // Concurrency lock scoped to tenant/user
       try {
@@ -155,10 +160,7 @@ export class PurchaseOrderService {
         }
         throw err;
       }
->>>>>>> Stashed changes
     });
-
-    return po;
   }
 
   async findAll(
@@ -199,7 +201,7 @@ export class PurchaseOrderService {
 
     return this.prisma.purchaseOrder.findMany({
       where,
-      include: { 
+      include: {
         items: true,
         costCentre: { select: { id: true, costCentreName: true, prefix: true } },
         department: { select: { id: true, departmentName: true, prefix: true } },
@@ -214,7 +216,7 @@ export class PurchaseOrderService {
   async findOne(id: number, userId: number) {
     const po = await this.prisma.purchaseOrder.findFirst({
       where: { id, userId },
-      include: { 
+      include: {
         items: true,
         costCentre: { select: { id: true, costCentreName: true, prefix: true } },
         department: { select: { id: true, departmentName: true, prefix: true } },
@@ -243,30 +245,30 @@ export class PurchaseOrderService {
 
     const items = updateDto.items
       ? updateDto.items.map((item) => {
-          const qty = Number(item.quantity || 0);
-          const rate = Number(item.rate || 0);
-          const discAmt = Number(item.discountAmount || item.discount || 0);
-          const discPct = Number(item.discountPercent || 0);
-          const taxPct = Number(item.taxPercent || 0);
-          const beforeTax = qty * rate - discAmt;
-          const taxAmt = isGstApplicable ? (beforeTax * taxPct) / 100 : 0;
-          return {
-            productCode: item.productCode,
-            productId: item.productId || null,
-            productName: item.productName,
-            hsnCode: item.hsnCode,
-            quantity: qty,
-            rate,
-            uom: item.uom,
-            discountPercent: discPct,
-            discountAmount: discAmt,
-            taxPercent: taxPct,
-            taxAmount: taxAmt,
-            totalAmount: beforeTax + taxAmt,
-            beforeTaxAmount: beforeTax,
-            printDescription: item.printDescription || item.productName,
-          };
-        })
+        const qty = Number(item.quantity || 0);
+        const rate = Number(item.rate || 0);
+        const discAmt = Number(item.discountAmount || item.discount || 0);
+        const discPct = Number(item.discountPercent || 0);
+        const taxPct = Number(item.taxPercent || 0);
+        const beforeTax = qty * rate - discAmt;
+        const taxAmt = isGstApplicable ? (beforeTax * taxPct) / 100 : 0;
+        return {
+          productCode: item.productCode,
+          productId: item.productId || null,
+          productName: item.productName,
+          hsnCode: item.hsnCode,
+          quantity: qty,
+          rate,
+          uom: item.uom,
+          discountPercent: discPct,
+          discountAmount: discAmt,
+          taxPercent: taxPct,
+          taxAmount: taxAmt,
+          totalAmount: beforeTax + taxAmt,
+          beforeTaxAmount: beforeTax,
+          printDescription: item.printDescription || item.productName,
+        };
+      })
       : undefined;
 
     const totalTax = items ? items.reduce((sum, item) => sum + item.taxAmount, 0) : undefined;

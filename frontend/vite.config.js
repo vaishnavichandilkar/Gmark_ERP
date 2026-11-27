@@ -18,9 +18,6 @@ export default defineConfig({
       'html2canvas': 'html2canvas-pro'
     },
   },
-<<<<<<< Updated upstream
-})
-=======
   optimizeDeps: {
     include: ['react', 'react-dom', 'react-i18next', 'i18next']
   },
@@ -62,5 +59,4 @@ export default defineConfig({
       },
     },
   },
-})
->>>>>>> Stashed changes
+})

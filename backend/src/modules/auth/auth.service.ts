@@ -64,8 +64,6 @@ export class AuthService {
         return this.generateTokens(user, roleType);
     }
 
-<<<<<<< Updated upstream
-=======
     async loginWithPassword(dto: { identifier: string; password: string }) {
         const identifier = dto.identifier.trim();
         const cleanPhone = identifier.replace(/\D/g, '').slice(-10);
@@ -122,7 +120,6 @@ export class AuthService {
         }
     }
 
->>>>>>> Stashed changes
     private async ensureDefaultUnits(userId: number) {
         const count = await this.prisma.unitMaster.count({
             where: { user_id: userId }

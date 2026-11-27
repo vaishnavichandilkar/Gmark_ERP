@@ -1,6 +1,12 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { getSafeUser } from "../utils/user";
 
+const isUserOnboarded = (user) =>
+  user.isOnboarded === true ||
+  user.onboarded === true ||
+  user.isFirstTimeOnboardingComplete === true ||
+  Boolean(user.onboarded_at);
+
 // Placeholder for new modules
 export const Placeholder = ({ title, subtitle }) => (
   <div className="flex flex-col w-full relative h-full">
@@ -33,15 +39,10 @@ export const InitialRedirect = () => {
     if (role === "SUPERADMIN")
       return <Navigate to="/superadmin/dashboard" replace />;
 
-<<<<<<< Updated upstream
-    if (role === "SELLER") {
-=======
     if (role === "SELLER" || role === "ADMIN") {
-      const isOnboarded = user.isOnboarded === true || user.onboarded === true || user.isFirstTimeOnboardingComplete === true;
-      if (!isOnboarded) {
+      if (!isUserOnboarded(user)) {
         return <Navigate to="/signup?step=1" replace />;
       }
->>>>>>> Stashed changes
       if (user.approvalStatus !== "APPROVED" || user.isFirstApprovalLogin) {
         return <Navigate to="/application-status" replace />;
       }
@@ -68,20 +69,15 @@ export const AuthGuard = () => {
     if (role === "SUPERADMIN")
       return <Navigate to="/superadmin/dashboard" replace />;
 
-<<<<<<< Updated upstream
     // Strictly block sellers from Auth flow if they are in PENDING, REJECTED, or first-time APPROVED
     // EXCEPT when they are on the signup page to correct and resubmit a rejected application.
-    if (role === "SELLER") {
-=======
     if (role === "SELLER" || role === "ADMIN") {
-      const isOnboarded = user.isOnboarded === true || user.onboarded === true || user.isFirstTimeOnboardingComplete === true;
-      if (!isOnboarded) {
+      if (!isUserOnboarded(user)) {
         if (location.pathname === "/signup") {
           return <Outlet />;
         }
         return <Navigate to="/signup?step=1" replace />;
       }
->>>>>>> Stashed changes
       if (user.approvalStatus !== "APPROVED" || user.isFirstApprovalLogin) {
         if (location.pathname === "/signup" && user.approvalStatus === "REJECTED") {
           return <Outlet />;

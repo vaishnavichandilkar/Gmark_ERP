@@ -313,8 +313,6 @@ export class SuperAdminService {
 
         return { message: 'Seller application rejected' };
     }
-<<<<<<< Updated upstream
-=======
 
     async getAllAdmins() {
         const admins = await this.prisma.user.findMany({
@@ -465,5 +463,4 @@ export class SuperAdminService {
             createdAt: u.created_at,
         }));
     }
->>>>>>> Stashed changes
 }
