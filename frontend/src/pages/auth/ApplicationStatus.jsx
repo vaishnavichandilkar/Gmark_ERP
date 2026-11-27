@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { getSafeUser } from '../../utils/user';
+import { getSafeUser, getRoleHomePath } from '../../utils/user';
 import axiosInstance from '../../services/axiosInstance';
 import AuthLayout from '../../layout/auth/AuthLayout';
 import Button from '../../components/common/Button';
@@ -65,7 +65,7 @@ const ApplicationStatus = () => {
 
                     // If approved and already marked as seen in DB
                     if (approvalStatus === 'APPROVED' && !isFirstApprovalLogin) {
-                        navigate('/seller/reports', { replace: true });
+                        navigate(getRoleHomePath(), { replace: true });
                         return;
                     }
 
@@ -100,7 +100,7 @@ const ApplicationStatus = () => {
             await axiosInstance.post('/auth/mark-approval-seen');
 
             // Navigate only after DB success
-            navigate('/seller/reports', { replace: true });
+            navigate(getRoleHomePath(), { replace: true });
         } catch (error) {
             console.error('Failed to update approval status in DB', error);
             setIsLoading(false);

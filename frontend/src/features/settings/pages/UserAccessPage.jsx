@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { ShieldCheck, UserCheck, UserPlus, UserX, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import accessControlService from '../../../services/accessControlService';
 import UserAccessDirectory from '../components/UserAccessDirectory';
 import QuickCreateEmployeeModal from '../components/QuickCreateEmployeeModal';
+import { getPortalBasePath } from '../../../utils/user';
 
 const UserAccessPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const basePath = getPortalBasePath(location.pathname);
 
   const [directoryTab, setDirectoryTab] = useState('ACTIVE');
   const [directoryUsers, setDirectoryUsers] = useState([]);
@@ -54,12 +57,12 @@ const UserAccessPage = () => {
   }, [fetchDirectory]);
 
   const handleEditAccess = (row) => {
-    navigate(`/seller/settings/manage-access?employeeId=${row.employeeId}`);
+    navigate(`${basePath}/settings/manage-access?employeeId=${row.employeeId}`);
   };
 
   const handleEmployeeCreated = (createdEmp) => {
     if (createdEmp?.id) {
-      navigate(`/seller/settings/manage-access?employeeId=${createdEmp.id}`);
+      navigate(`${basePath}/settings/manage-access?employeeId=${createdEmp.id}`);
     }
   };
 
@@ -93,7 +96,7 @@ const UserAccessPage = () => {
 
           <button
             type="button"
-            onClick={() => navigate('/seller/settings/manage-access')}
+            onClick={() => navigate(`${basePath}/settings/manage-access`)}
             className="h-[42px] px-5 bg-[#073318] hover:bg-[#052611] text-white rounded-[10px] text-[13px] font-bold flex items-center gap-2 transition-all shadow-md cursor-pointer active:scale-[0.99]"
           >
             <ShieldCheck size={16} />

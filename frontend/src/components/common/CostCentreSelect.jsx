@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ChevronDown, Plus, X, Lock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { getPortalBasePath } from '../../utils/user';
 
 const CostCentreSelect = ({
     value,
@@ -89,7 +90,7 @@ const CostCentreSelect = ({
         const searchParams = new URLSearchParams(window.location.search);
         searchParams.set('restore', 'true');
         const returnUrl = `${currentPath}?${searchParams.toString()}`;
-        navigate(`/seller/masters/cost-centre-master/add?returnTo=${encodeURIComponent(returnUrl)}`);
+        navigate(`${getPortalBasePath(currentPath)}/masters/cost-centre-master/add?returnTo=${encodeURIComponent(returnUrl)}`);
     };
 
     if (isLocked) {

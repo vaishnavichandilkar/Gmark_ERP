@@ -14,6 +14,7 @@ import SuccessToast from './components/SuccessToast';
 import FilterDropdown from './components/FilterDropdown';
 import ImportModal from './components/ImportModal';
 import CustomSelect from '../../../components/common/CustomSelect';
+import { getPortalBasePath } from '../../../utils/user';
 
 const HSNMasterPage = () => {
     const { t } = useTranslation(['modules', 'common']);
@@ -179,7 +180,7 @@ const HSNMasterPage = () => {
             navigate(returnTo, { replace: true });
             return;
         }
-        navigate('/seller/masters/hsn-master');
+        navigate(`${getPortalBasePath(location.pathname)}/masters/hsn-master`);
     };
 
     const handleFormSubmit = async (data) => {
@@ -215,7 +216,7 @@ const HSNMasterPage = () => {
                     return;
                 }
             }
-            navigate('/seller/masters/hsn-master');
+            navigate(`${getPortalBasePath(location.pathname)}/masters/hsn-master`);
         } catch (error) {
             console.error('Submit error:', error);
             toast.error(error.message || 'Action failed');
@@ -691,7 +692,7 @@ const HSNMasterPage = () => {
                 <ViewHSN
                     initialData={currentView.data}
                     onBack={handleBack}
-                    onEdit={(record) => navigate(`/seller/masters/hsn-master/edit/${record.id}`)}
+                    onEdit={(record) => navigate(`${getPortalBasePath(location.pathname)}/masters/hsn-master/edit/${record.id}`)}
                 />
             ) : (
                 <AddEditHSNForm

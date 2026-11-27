@@ -44,8 +44,8 @@ export class AuthService {
             throw new UnauthorizedException('User not found');
         }
 
-        // 3. Strict Seller Verification (As per DB requirements)
-        if (roleType === 'SELLER') {
+        // 3. Strict Seller / Admin Verification (As per DB requirements)
+        if (roleType === 'SELLER' || roleType === 'ADMIN') {
             if (!user.verified) {
                 throw new UnauthorizedException('Phone number not verified.');
             }

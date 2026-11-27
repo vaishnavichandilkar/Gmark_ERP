@@ -4,6 +4,7 @@ import AuthLayout from '../../layout/auth/AuthLayout';
 import { CheckCircle2, Building2, User, Phone, Mail, MapPin, FileText, ChevronDown, Loader2 } from 'lucide-react';
 import { completeProfileApi, getProfileApi } from '../../services/authService';
 import { getPincodeInfoApi } from '../../services/onboardingService';
+import { getRoleHomePath } from '../../utils/user';
 import toast from 'react-hot-toast';
 
 const CustomInput = ({
@@ -124,7 +125,7 @@ const CompleteProfile = () => {
 
         // If profile is already completed, redirect to reports
         if (profile.isProfileCompleted) {
-          navigate('/seller/reports', { replace: true });
+          navigate(getRoleHomePath(), { replace: true });
           return;
         }
 
@@ -271,8 +272,8 @@ const CompleteProfile = () => {
       };
       localStorage.setItem('user', JSON.stringify(updatedUser));
 
-      // Redirect directly to the ERP Admin Dashboard
-      navigate('/seller/reports', { replace: true });
+      // Redirect directly to the ERP Dashboard
+      navigate(getRoleHomePath(), { replace: true });
     } catch (err) {
       console.error('Failed to complete profile:', err);
       const msg = err.response?.data?.message || 'Failed to save profile. Please check your inputs.';

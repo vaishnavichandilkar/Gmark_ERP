@@ -2,28 +2,30 @@ import React from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Settings2, Users, ShieldCheck } from 'lucide-react';
+import { getPortalBasePath } from '../../../utils/user';
 
 const MotionDiv = motion.div;
 
 const SettingsLayout = () => {
   const location = useLocation();
+  const basePath = getPortalBasePath(location.pathname);
 
   const tabs = [
     {
       name: 'System Settings',
-      path: '/seller/settings',
+      path: `${basePath}/settings`,
       icon: Settings2,
       exact: true,
     },
     {
       name: 'User',
-      path: '/seller/settings/user',
+      path: `${basePath}/settings/user`,
       icon: Users,
       exact: true,
     },
     {
       name: 'Manage Access',
-      path: '/seller/settings/manage-access',
+      path: `${basePath}/settings/manage-access`,
       icon: ShieldCheck,
       exact: false,
     },
@@ -31,15 +33,15 @@ const SettingsLayout = () => {
 
   const checkActive = (tab) => {
     const cleanPath = location.pathname.replace(/\/$/, '') || '/';
-    if (tab.path === '/seller/settings') {
-      return cleanPath === '/seller/settings';
+    if (tab.path === `${basePath}/settings`) {
+      return cleanPath === `${basePath}/settings`;
     }
-    if (tab.path === '/seller/settings/user') {
-      return cleanPath === '/seller/settings/user';
+    if (tab.path === `${basePath}/settings/user`) {
+      return cleanPath === `${basePath}/settings/user`;
     }
     return (
-      cleanPath === '/seller/settings/manage-access' ||
-      cleanPath === '/seller/settings/user/manage-access'
+      cleanPath === `${basePath}/settings/manage-access` ||
+      cleanPath === `${basePath}/settings/user/manage-access`
     );
   };
 

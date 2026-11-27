@@ -37,6 +37,7 @@ import EditCategoryModal from "./components/EditCategoryModal";
 import categoryService from "../../../services/masters/categoryService";
 import SuccessToast from "./components/SuccessToast";
 import CustomSelect from "../../../components/common/CustomSelect";
+import { getPortalBasePath } from "../../../utils/user";
 
 const CategoryMaster = () => {
   const { t } = useTranslation(["modules", "common"]);
@@ -540,14 +541,15 @@ const CategoryMaster = () => {
   };
 
   if (currentView.type === "form") {
+    const basePath = getPortalBasePath(location.pathname);
     return (
       <CategoryForm
         mode={currentView.mode}
         initialData={currentView.data}
-        onBack={() => navigate("/seller/masters/category")}
+        onBack={() => navigate(`${basePath}/masters/category`)}
         onSuccess={() => {
           fetchCategories();
-          navigate("/seller/masters/category");
+          navigate(`${basePath}/masters/category`);
         }}
         onShowToast={showToast}
       />

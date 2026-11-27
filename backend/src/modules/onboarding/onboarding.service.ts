@@ -533,6 +533,11 @@ export class OnboardingService {
     }
 
     async completeOnboarding(userId: number) {
+        const existingUser = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { role: true }
+        });
+
         await this.prisma.user.update({
             where: { id: userId },
             data: {
@@ -540,7 +545,7 @@ export class OnboardingService {
                 approvalStatus: 'APPROVED',
                 isApproved: true,
                 isFirstApprovalLogin: false,
-                role: 'seller',
+                role: existingUser?.role === 'ADMIN' ? 'ADMIN' : 'seller',
                 rejectionReason: null
             }
         });

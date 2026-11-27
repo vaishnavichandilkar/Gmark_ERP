@@ -2,19 +2,21 @@ import React from 'react';
 import { NavLink, Outlet, useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getPortalBasePath } from '../../../utils/user';
 
 const PurchaseLayout = () => {
     const { t } = useTranslation(['modules', 'common']);
     const location = useLocation();
+    const basePath = getPortalBasePath(location.pathname);
 
     const tabs = [
-        { name: 'Purchase Order', path: '/seller/purchase/order' },
-        { name: 'Purchase Invoice', path: '/seller/purchase/grn' },
+        { name: 'Purchase Order', path: `${basePath}/purchase/order` },
+        { name: 'Purchase Invoice', path: `${basePath}/purchase/grn` },
     ];
 
-    // If we are on the base /seller/purchase route, redirect to the first tab (Purchase Order)
-    if (location.pathname === '/seller/purchase' || location.pathname === '/seller/purchase/') {
-        return <Navigate to="/seller/purchase/order" replace />;
+    // If we are on the base purchase route, redirect to the first tab (Purchase Order)
+    if (location.pathname === `${basePath}/purchase` || location.pathname === `${basePath}/purchase/`) {
+        return <Navigate to={`${basePath}/purchase/order`} replace />;
     }
 
     // Hide tabs and header when in detail views (add/edit/view/print)
@@ -43,7 +45,7 @@ const PurchaseLayout = () => {
                     <div className="flex items-center justify-center gap-2 md:gap-4 pb-2">
                         {tabs.map((tab) => {
                             const isActive = tab.name === 'Purchase Invoice' 
-                                ? (location.pathname === '/seller/purchase/invoice' || location.pathname === '/seller/purchase/grn')
+                                ? (location.pathname === `${basePath}/purchase/invoice` || location.pathname === `${basePath}/purchase/grn`)
                                 : location.pathname === tab.path;
                             const tabKey = tab.name === 'Purchase Invoice' ? 'purchase_invoice' : 'purchase_order';
                             return (

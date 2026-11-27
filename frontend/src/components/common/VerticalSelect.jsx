@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronDown, Plus, X, Lock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { getPortalBasePath } from '../../utils/user';
 
 const VerticalSelect = ({
     value,
@@ -62,7 +63,7 @@ const VerticalSelect = ({
         const searchParams = new URLSearchParams(window.location.search);
         searchParams.set('restore', 'true');
         const returnUrl = `${currentPath}?${searchParams.toString()}`;
-        navigate(`/seller/masters/department-master/add?returnTo=${encodeURIComponent(returnUrl)}`);
+        navigate(`${getPortalBasePath(currentPath)}/masters/department-master/add?returnTo=${encodeURIComponent(returnUrl)}`);
     };
 
     if (isLocked) {

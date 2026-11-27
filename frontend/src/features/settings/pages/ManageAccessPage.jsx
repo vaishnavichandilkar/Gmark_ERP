@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -14,6 +14,7 @@ import EmployeeSelectorBar from '../components/EmployeeSelectorBar';
 import QuickCreateEmployeeModal from '../components/QuickCreateEmployeeModal';
 import PermissionMatrixTable from '../components/PermissionMatrixTable';
 import { usePermission } from '../../../hooks/usePermission';
+import { getPortalBasePath } from '../../../utils/user';
 
 const flattenModuleNodes = (nodes) => {
   const result = [];
@@ -104,6 +105,8 @@ const UnsavedChangesModal = ({ isOpen, onKeepEditing, onDiscard, message }) => {
 
 const ManageAccessPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const basePath = getPortalBasePath(location.pathname);
   const [searchParams, setSearchParams] = useSearchParams();
   const { refreshPermissions } = usePermission();
   const matrixCardRef = useRef(null);
@@ -264,7 +267,7 @@ const ManageAccessPage = () => {
       return;
     }
 
-    navigate('/seller/settings/user');
+    navigate(`${basePath}/settings/user`);
   };
 
   const handleConfirmDiscard = () => {
@@ -273,7 +276,7 @@ const ManageAccessPage = () => {
     if (!action) return;
 
     if (action.type === 'NAVIGATE_BACK') {
-      navigate('/seller/settings/user');
+      navigate(`${basePath}/settings/user`);
     } else if (action.type === 'CUSTOM' && action.execute) {
       action.execute();
     }

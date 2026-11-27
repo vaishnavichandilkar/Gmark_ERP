@@ -138,13 +138,15 @@ const VerifyOTP = () => {
                         console.error("Failed to decode token", e);
                     }
                 }
+                const normalizedRole = (userRole || '').toString().toUpperCase();
 
                 if (response.user) {
-                    localStorage.setItem('user', JSON.stringify(response.user));
+                    const normalizedUser = { ...response.user, role: normalizedRole || response.user.role };
+                    localStorage.setItem('user', JSON.stringify(normalizedUser));
 
                     // Stage 3: Sync language from DB
-                    if (response.user.selected_language) {
-                        const dbLanguage = response.user.selected_language;
+                    const dbLanguage = response.user.selectedLanguage || response.user.selected_language;
+                    if (dbLanguage) {
                         localStorage.setItem('selectedLanguage', dbLanguage);
                         localStorage.setItem('i18nextLng', dbLanguage);
                         localStorage.setItem('languageConfirmed', 'true');
@@ -155,21 +157,42 @@ const VerifyOTP = () => {
                     }
                 }
 
-                if (userRole === 'SUPERADMIN' || userRole === 'superadmin') {
+                if (normalizedRole === 'SUPERADMIN') {
                     navigate('/superadmin/dashboard', { replace: true });
                     return;
                 }
 
-                // Handle strictly DB-managed redirection for sellers
-                if (userRole === 'SELLER' || userRole === 'seller') {
+                // Handle strictly DB-managed redirection for Sellers and Admins
+                if (normalizedRole === 'SELLER' || normalizedRole === 'ADMIN') {
+                    const dashboardTarget = normalizedRole === 'ADMIN' ? '/admin/reports' : '/seller/reports';
                     try {
                         const { getProfileApi } = await import('../../services/authService');
                         const freshProfile = await getProfileApi();
                         const status = freshProfile.approvalStatus;
                         const isFirst = freshProfile.isFirstApprovalLogin;
+                        const isOnboarded = Boolean(
+                            freshProfile.isFirstTimeOnboardingComplete === true ||
+                            freshProfile.onboarded === true ||
+                            freshProfile.onboarded_at ||
+                            response.user?.isOnboarded === true ||
+                            response.user?.onboarded_at
+                        );
 
-                        const updatedUser = { ...response.user, approvalStatus: status, isFirstApprovalLogin: isFirst };
+                        const updatedUser = {
+                            ...response.user,
+                            role: normalizedRole,
+                            approvalStatus: status,
+                            isFirstApprovalLogin: isFirst,
+                            isOnboarded,
+                            isFirstTimeOnboardingComplete: isOnboarded,
+                            onboarded_at: freshProfile.onboarded_at ?? response.user?.onboarded_at ?? null,
+                        };
                         localStorage.setItem('user', JSON.stringify(updatedUser));
+
+                        if (!isOnboarded) {
+                            navigate('/signup?step=1', { replace: true });
+                            return;
+                        }
 
                         if (status === 'APPROVED') {
                             if (isFirst) {
@@ -178,7 +201,7 @@ const VerifyOTP = () => {
                                     replace: true
                                 });
                             } else {
-                                navigate('/seller/reports', { replace: true });
+                                navigate(dashboardTarget, { replace: true });
                             }
                             return;
                         }
@@ -199,6 +222,11 @@ const VerifyOTP = () => {
                         navigate('/application-status', { replace: true });
                         return;
                     }
+                }
+
+                if (normalizedRole === 'USER' || normalizedRole === 'OPERATOR') {
+                    navigate('/seller/reports', { replace: true });
+                    return;
                 }
 
                 if (mode === 'signup') {

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronDown, ChevronUp, Plus, Search } from "lucide-react";
 import assetService from "../../../../services/assetService";
 import CostCentreSelect from "../../../../components/common/CostCentreSelect";
+import { getPortalBasePath } from "../../../../utils/user";
 import toast from "react-hot-toast";
 
 const ASSET_DRAFT_KEY = "asset_master_form_draft";
@@ -627,7 +628,7 @@ const AddAsset = ({ initialData = null, isEdit = false, onBack, onSuccess }) => 
     const returnUrl = `${currentPath}?${searchParams.toString()}`;
     const codeType = isIntangible ? "SAC" : "HSN";
     navigate(
-      `/seller/masters/hsn-master/add?type=${codeType}&returnTo=${encodeURIComponent(returnUrl)}`
+      `${getPortalBasePath(currentPath)}/masters/hsn-master/add?type=${codeType}&returnTo=${encodeURIComponent(returnUrl)}`
     );
   };
 

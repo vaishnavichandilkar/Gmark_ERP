@@ -5,11 +5,12 @@ import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
 
 import logo from '../../assets/images/ERP_Logo2.png';
-import { ChevronDown, ArrowLeft } from 'lucide-react';
-import { sendLoginOtpApi } from '../../services/authService';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { loginWithPasswordApi } from '../../services/authService';
+import { handleLoginSuccess } from '../../utils/authUtils';
 import { useTranslation } from 'react-i18next';
 
-const CustomInput = ({ label, type = 'text', value, onChange, onBlur, placeholder, name, select, children, className = '', prefix, error, info, optional, onKeyDown, ...rest }) => {
+const CustomInput = ({ label, type = 'text', value, onChange, onBlur, placeholder, name, className = '', suffix, error, optional, onKeyDown, ...rest }) => {
     const { t } = useTranslation(['auth', 'common']);
     return (
         <div className={`flex flex-col w-full ${className}`}>
@@ -18,40 +19,25 @@ const CustomInput = ({ label, type = 'text', value, onChange, onBlur, placeholde
                     {label}{' '}{optional ? <span className="text-[#9CA3AF] font-normal">{t('auth:optional')}</span> : <span className="text-red-500">*</span>}
                 </label>
             )}
-            <div className="relative w-full">
-                {prefix ? (
-                    <div className={`relative flex items-center w-full h-[56px] border ${error ? 'border-red-500 hover:border-red-500 focus-within:border-red-500 focus-within:ring-red-500/20' : 'border-[#D1D5DB] focus-within:border-[#0F3D2E] focus-within:ring-[#0F3D2E]'} rounded-[8px] bg-[#FFFFFF] transition-all duration-300 focus-within:ring-1 overflow-hidden`}>
-                        <div className="absolute left-0 top-0 bottom-0 pl-4 pr-3 flex items-center pointer-events-none text-[#111827]">
-                            {prefix}
-                        </div>
-                        <input
-                            type={type}
-                            name={name}
-                            id={name || 'phone-input'}
-                            value={value}
-                            onChange={onChange}
-                            onBlur={onBlur}
-                            onKeyDown={onKeyDown}
-                            placeholder={placeholder}
-                            className="w-full h-full font-['Plus_Jakarta_Sans'] placeholder:text-[#9CA3AF] text-[#111827] outline-none bg-transparent pl-[64px] pr-[16px] text-[15px]"
-                            {...rest}
-                        />
+            <div className="relative w-full flex items-center">
+                <input
+                    type={type}
+                    name={name}
+                    value={value}
+                    onChange={onChange}
+                    onBlur={onBlur}
+                    onKeyDown={onKeyDown}
+                    placeholder={placeholder}
+                    className={`w-full h-[56px] px-[16px] ${suffix ? 'pr-[48px]' : ''} text-[15px] border ${error ? 'border-red-500 hover:border-red-500 focus:border-red-500 focus:ring-red-500/20' : 'border-[#D1D5DB] focus:border-[#0F3D2E] focus:ring-[#0F3D2E]'} rounded-[8px] outline-none bg-[#FFFFFF] font-['Plus_Jakarta_Sans'] transition-all duration-300 focus:ring-1 placeholder:text-[#9CA3AF] text-[#111827] ${rest.readOnly ? 'bg-gray-100 cursor-not-allowed opacity-80' : ''}`}
+                    {...rest}
+                />
+                {suffix && (
+                    <div className="absolute right-3 flex items-center text-[#6B7280]">
+                        {suffix}
                     </div>
-                ) : (
-                    <input
-                        type={type}
-                        name={name}
-                        value={value}
-                        onChange={onChange}
-                        onBlur={onBlur}
-                        onKeyDown={onKeyDown}
-                        placeholder={placeholder}
-                        className={`w-full h-[56px] px-[16px] text-[15px] border ${error ? 'border-red-500 hover:border-red-500 focus:border-red-500 focus:ring-red-500/20' : 'border-[#D1D5DB] focus:border-[#0F3D2E] focus:ring-[#0F3D2E]'} rounded-[8px] outline-none bg-[#FFFFFF] font-['Plus_Jakarta_Sans'] transition-all duration-300 focus:ring-1 placeholder:text-[#9CA3AF] text-[#111827] ${rest.readOnly ? 'bg-gray-100 cursor-not-allowed opacity-80' : ''}`}
-                        {...rest}
-                    />
                 )}
             </div>
-            {error && (
+            {typeof error === 'string' && error && (
                 <div className="mt-1.5 text-red-500 text-[13px] font-medium animate-in fade-in slide-in-from-top-1 duration-300">
                     {error}
                 </div>
@@ -62,43 +48,43 @@ const CustomInput = ({ label, type = 'text', value, onChange, onBlur, placeholde
 
 const SignIn = () => {
     const { t } = useTranslation('auth');
-    const [phone, setPhone] = useState('');
-    const [agreed, setAgreed] = useState(false);
+    const [identifier, setIdentifier] = useState('');
+    const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+    const [agreed, setAgreed] = useState(true);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const navigate = useNavigate();
 
-    const validatePhone = (phoneNumber) => {
-        if (!phoneNumber) return '';
-        if (!/^\d{10}$/.test(phoneNumber)) return t('invalid_phone');
-        return '';
-    };
-
-    const handlePhoneBlur = () => {
-        const validationError = validatePhone(phone);
-        if (validationError) {
-            setError(validationError);
+    const handlePasswordLogin = async () => {
+        if (!identifier.trim()) {
+            setError('Please enter your username, email, or mobile number');
+            return;
         }
-    };
-
-    const handleGetOTP = async () => {
-        const validationError = validatePhone(phone);
-        if (validationError) {
-            setError(validationError);
+        if (!password) {
+            setError('Please enter your password');
             return;
         }
 
         setIsLoading(true);
         setError('');
         try {
-            await sendLoginOtpApi(phone);
-            navigate('/verify-otp', { state: { phone, mode: 'login' } });
+            const response = await loginWithPasswordApi(identifier.trim(), password);
+            await handleLoginSuccess(response, navigate);
         } catch (err) {
-            const backendMessage = err.response?.data?.message;
-            if (backendMessage === 'This phone number is not registered. Please sign up or try a different number.') {
-                setError(t('phone_not_registered'));
+            let backendMessage = err.response?.data?.message;
+            if (Array.isArray(backendMessage)) {
+                backendMessage = backendMessage[0];
+            }
+
+            if (backendMessage === 'Invalid credentials') {
+                setError('Invalid username or password. Please check your credentials and try again.');
+            } else if (backendMessage === 'Password not set for this account.') {
+                setError('Password is not set for this account. Please contact your administrator.');
+            } else if (!err.response) {
+                setError('Cannot connect to backend server. Please verify the backend is running on the configured port.');
             } else {
-                setError(backendMessage || t('otp_failed'));
+                setError(backendMessage || 'Invalid username or password.');
             }
         } finally {
             setIsLoading(false);
@@ -108,8 +94,8 @@ const SignIn = () => {
     const handleKeyDown = (e) => {
         if (e.key === 'Enter') {
             e.preventDefault();
-            if (phone && agreed && !isLoading && phone.length >= 10 && !error) {
-                handleGetOTP();
+            if (identifier.trim() && password && agreed && !isLoading) {
+                handlePasswordLogin();
             }
         }
     };
@@ -124,8 +110,6 @@ const SignIn = () => {
                     <ArrowLeft size={20} />
                 </button>
 
-
-
                 <img
                     src={logo}
                     alt="WeighPro Logo"
@@ -137,39 +121,53 @@ const SignIn = () => {
                     {t('user_suffix')}
                 </h2>
                 <p className="text-[14px] font-['Plus_Jakarta_Sans'] font-medium mb-6 text-gray-500">
-                    {t('signin_desc')}
+                    Log in with your Username / Email / Phone & Password.
                 </p>
 
-                <div className="flex flex-col gap-4 w-full">
-                    <div className="flex flex-col border-none">
-                        <CustomInput
-                            label={t('phone_number')}
-                            placeholder={t('enter_number')}
-                            name="phone"
-                            autoComplete="tel"
-                            value={phone}
-                            onBlur={handlePhoneBlur}
-                            onKeyDown={handleKeyDown}
-                            onChange={(e) => {
-                                const val = e.target.value.replace(/\D/g, '').slice(0, 10);
-                                setPhone(val);
-                                if (error) {
-                                    const validationError = validatePhone(val);
-                                    if (!validationError) {
-                                        setError('');
-                                    }
-                                }
-                            }}
-                            type="tel"
-                            error={error}
-                            prefix={
-                                <div className="flex items-center gap-1.5 pr-2">
-                                    <span className="text-[15px] font-medium text-[#111827]">IN</span>
-                                    <ChevronDown size={16} className="text-[#6B7280]" strokeWidth={2} />
-                                </div>
-                            }
-                        />
+                {error && (
+                    <div className="p-3.5 mb-4 rounded-[8px] bg-red-50 border border-red-200 text-red-700 text-[14px] font-medium font-['Plus_Jakarta_Sans'] flex items-center gap-2 animate-in fade-in duration-300">
+                        <span className="shrink-0 font-bold text-red-600">⚠️</span>
+                        <span>{error}</span>
                     </div>
+                )}
+
+                <div className="flex flex-col gap-4 w-full">
+                    <CustomInput
+                        label="Username / Email / Phone"
+                        placeholder="Enter username, email, or phone"
+                        name="identifier"
+                        autoComplete="username"
+                        value={identifier}
+                        onChange={(e) => {
+                            setIdentifier(e.target.value);
+                            if (error) setError('');
+                        }}
+                        onKeyDown={handleKeyDown}
+                        error={!!error}
+                    />
+                    <CustomInput
+                        label="Password"
+                        placeholder="Enter your password"
+                        name="password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => {
+                            setPassword(e.target.value);
+                            if (error) setError('');
+                        }}
+                        onKeyDown={handleKeyDown}
+                        error={!!error}
+                        suffix={
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword(!showPassword)}
+                                className="focus:outline-none cursor-pointer border-none bg-transparent p-1"
+                            >
+                                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                            </button>
+                        }
+                    />
 
                     <div className="flex items-center">
                         <label className="flex items-start cursor-pointer group">
@@ -187,17 +185,16 @@ const SignIn = () => {
                     </div>
 
                     <button
-                        disabled={!phone || !agreed || isLoading || phone.length < 10 || !!error}
-                        onClick={handleGetOTP}
-                        className="w-full text-center items-center justify-center h-[56px] bg-[#0F3D2E] text-white text-[16px] font-['Plus_Jakarta_Sans'] font-medium rounded-[8px] hover:bg-[#0a291f] disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                        disabled={!identifier.trim() || !password || !agreed || isLoading}
+                        onClick={handlePasswordLogin}
+                        className="w-full text-center items-center justify-center h-[56px] bg-[#0F3D2E] text-white text-[16px] font-['Plus_Jakarta_Sans'] font-medium rounded-[8px] hover:bg-[#0a291f] disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     >
-                        {isLoading ? t('sending') : t('get_otp')}
+                        {isLoading ? 'Signing in...' : 'Sign In'}
                     </button>
                 </div>
             </div>
         </AuthLayout>
     );
 };
-
 
 export default SignIn;

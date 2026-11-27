@@ -6,6 +6,7 @@ import { Upload, FileText, Trash2, ChevronDown, CloudUpload, ArrowLeft, Search }
 import logo from '../../assets/images/ERP_Logo2.png';
 import { useTranslation } from 'react-i18next';
 import { getImageUrl } from '../../utils/url';
+import { getRoleHomePath } from '../../utils/user';
 import { sanitizePanInput, validatePan } from '../../utils/panUtils';
 
 import RegistrationSuccessModal from '../../components/common/RegistrationSuccessModal';
@@ -1322,16 +1323,17 @@ const SignUp = () => {
                 isOpen={isSuccessModalOpen}
                 onContinue={() => {
                     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+                    const role = (currentUser.role || 'SELLER').toUpperCase();
                     const updatedUser = {
                         ...currentUser,
                         isFirstTimeOnboardingComplete: true,
                         isOnboarded: true,
                         approvalStatus: 'APPROVED',
                         isFirstApprovalLogin: false,
-                        role: 'SELLER'
+                        role
                     };
                     localStorage.setItem('user', JSON.stringify(updatedUser));
-                    navigate('/seller/reports', { replace: true });
+                    navigate(getRoleHomePath(role), { replace: true });
                 }}
             />
         </AuthLayout >

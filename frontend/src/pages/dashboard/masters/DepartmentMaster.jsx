@@ -26,10 +26,12 @@ import ScrollableTable from '../../../components/common/ScrollableTable';
 import CustomSelect from '../../../components/common/CustomSelect';
 import * as XLSX from 'xlsx';
 import ImportModal from './components/ImportModal';
+import { getPortalBasePath } from '../../../utils/user';
 
 const DepartmentMaster = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const basePath = getPortalBasePath(location.pathname);
   const { id } = useParams();
   const [searchParams] = useSearchParams();
 
@@ -169,14 +171,14 @@ const DepartmentMaster = () => {
     setSelectedDept(null);
     const returnTo = searchParams.get('returnTo') || searchParams.get('redirect');
     const returnParam = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
-    navigate(`/seller/masters/department-master/add${returnParam}`);
+    navigate(`${basePath}/masters/department-master/add${returnParam}`);
     setViewMode('ADD');
   };
 
   const handleOpenEdit = (dept) => {
     setSelectedDept(dept);
     setFormData({ prefix: dept.prefix || '', departmentName: dept.departmentName || '' });
-    navigate(`/seller/masters/department-master/view/${dept.id}`);
+    navigate(`${basePath}/masters/department-master/view/${dept.id}`);
   };
 
   const handleBack = () => {
@@ -185,7 +187,7 @@ const DepartmentMaster = () => {
       navigate(returnTo, { replace: true });
       return;
     }
-    navigate('/seller/masters/department-master');
+    navigate(`${basePath}/masters/department-master`);
     setViewMode('GRID');
   };
 
@@ -235,7 +237,7 @@ const DepartmentMaster = () => {
         }
       }
 
-      navigate('/seller/masters/department-master');
+      navigate(`${basePath}/masters/department-master`);
       setViewMode('GRID');
       fetchDepartments();
     } catch (err) {

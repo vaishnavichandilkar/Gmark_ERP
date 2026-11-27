@@ -1,5 +1,5 @@
 import { useSelector, useDispatch } from 'react-redux';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
 import {
     fetchHsnMasterList,
     fetchHsnMasterById,
@@ -11,13 +11,34 @@ import {
     clearHsnError,
     clearSelectedHsn
 } from '../redux/hsn/hsnSlice';
+import { PermissionContext } from './usePermission';
 
 export const useHsnPermissions = () => {
     const user = useSelector((state) => state.auth.user) || JSON.parse(localStorage.getItem('user') || '{}');
-    const isSellerOrAdmin = user.role === 'SELLER' || user.role === 'SUPERADMIN';
+    const role = (user.role || '').toString().toUpperCase();
+    const isSellerOrAdmin = role === 'SELLER' || role === 'ADMIN' || role === 'SUPERADMIN';
+    const permissionCtx = useContext(PermissionContext);
 
     const hasPermission = useCallback((permission) => {
         if (isSellerOrAdmin) return true;
+
+        if (permissionCtx && !permissionCtx.loading) {
+            const actionMap = {
+                HSN_MASTER_VIEW: 'view',
+                HSN_MASTER_EXPORT: 'export',
+                HSN_MASTER_CREATE: 'add',
+                HSN_MASTER_EDIT: 'edit',
+                HSN_MASTER_DELETE: 'delete',
+            };
+            const action = actionMap[permission] || 'view';
+            if (
+                permissionCtx.hasPermission('MASTER_HSN', action) ||
+                permissionCtx.hasPermission('MASTERS', action)
+            ) {
+                return true;
+            }
+        }
+
         if (!user.permissions || !user.permissions.Masters) return false;
 
         const mastersPerms = user.permissions.Masters;
@@ -34,7 +55,7 @@ export const useHsnPermissions = () => {
             default:
                 return false;
         }
-    }, [user, isSellerOrAdmin]);
+    }, [user, isSellerOrAdmin, permissionCtx]);
 
     return {
         canView: hasPermission('HSN_MASTER_VIEW'),

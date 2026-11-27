@@ -2,19 +2,21 @@ import React from 'react';
 import { NavLink, Outlet, useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getPortalBasePath } from '../../../utils/user';
 
 const SalesLayout = () => {
     const { t } = useTranslation(['modules', 'common']);
     const location = useLocation();
+    const basePath = getPortalBasePath(location.pathname);
 
     const tabs = [
-        { name: t('salesOrder'), path: '/seller/sales/order' },
-        { name: t('salesInvoice'), path: '/seller/sales/challan' },
+        { name: t('salesOrder'), path: `${basePath}/sales/order` },
+        { name: t('salesInvoice'), path: `${basePath}/sales/challan` },
     ];
 
-    // If we are on the base /seller/sales route, redirect to the first tab (Sales Order)
-    if (location.pathname === '/seller/sales' || location.pathname === '/seller/sales/') {
-        return <Navigate to="/seller/sales/order" replace />;
+    // If we are on the base sales route, redirect to the first tab (Sales Order)
+    if (location.pathname === `${basePath}/sales` || location.pathname === `${basePath}/sales/`) {
+        return <Navigate to={`${basePath}/sales/order`} replace />;
     }
 
     // Hide tabs and header when in detail views (add/edit/view)
@@ -44,7 +46,7 @@ const SalesLayout = () => {
                     <div className="flex items-center justify-center gap-2 md:gap-4 pb-2">
                         {tabs.map((tab) => {
                             const isActive = tab.name === t('salesInvoice')
-                                ? (location.pathname.startsWith('/seller/sales/invoice') || location.pathname.startsWith('/seller/sales/challan'))
+                                ? (location.pathname.startsWith(`${basePath}/sales/invoice`) || location.pathname.startsWith(`${basePath}/sales/challan`))
                                 : location.pathname.startsWith(tab.path);
                             return (
                                 <NavLink

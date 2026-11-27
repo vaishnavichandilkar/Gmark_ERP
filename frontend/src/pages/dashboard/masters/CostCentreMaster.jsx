@@ -26,10 +26,12 @@ import ScrollableTable from '../../../components/common/ScrollableTable';
 import CustomSelect from '../../../components/common/CustomSelect';
 import * as XLSX from 'xlsx';
 import ImportModal from './components/ImportModal';
+import { getPortalBasePath } from '../../../utils/user';
 
 const CostCentreMaster = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const basePath = getPortalBasePath(location.pathname);
   const { id } = useParams();
   const [searchParams] = useSearchParams();
 
@@ -167,20 +169,20 @@ const CostCentreMaster = () => {
     setSelectedCostCentre(null);
     const returnTo = searchParams.get('returnTo') || searchParams.get('redirect');
     const returnParam = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
-    navigate(`/seller/masters/cost-centre-master/add${returnParam}`);
+    navigate(`${basePath}/masters/cost-centre-master/add${returnParam}`);
     setViewMode('ADD');
   };
 
   const handleOpenView = (cc) => {
     setSelectedCostCentre(cc);
     setFormData({ prefix: cc.prefix || '', costCentreName: cc.costCentreName || '' });
-    navigate(`/seller/masters/cost-centre-master/view/${cc.id}`);
+    navigate(`${basePath}/masters/cost-centre-master/view/${cc.id}`);
   };
 
   const handleOpenEdit = (cc) => {
     setSelectedCostCentre(cc);
     setFormData({ prefix: cc.prefix || '', costCentreName: cc.costCentreName || '' });
-    navigate(`/seller/masters/cost-centre-master/edit/${cc.id}`);
+    navigate(`${basePath}/masters/cost-centre-master/edit/${cc.id}`);
   };
 
   const handleBack = () => {
@@ -189,7 +191,7 @@ const CostCentreMaster = () => {
       navigate(returnTo, { replace: true });
       return;
     }
-    navigate('/seller/masters/cost-centre-master');
+    navigate(`${basePath}/masters/cost-centre-master`);
     setViewMode('GRID');
   };
 
@@ -217,7 +219,7 @@ const CostCentreMaster = () => {
           navigate(returnTo, { replace: true });
           return;
         }
-        navigate('/seller/masters/cost-centre-master');
+        navigate(`${basePath}/masters/cost-centre-master`);
         setViewMode('GRID');
         fetchCostCentres();
       } else {
@@ -242,7 +244,7 @@ const CostCentreMaster = () => {
           return;
         }
 
-        navigate('/seller/masters/cost-centre-master');
+        navigate(`${basePath}/masters/cost-centre-master`);
         setViewMode('GRID');
         fetchCostCentres();
       }

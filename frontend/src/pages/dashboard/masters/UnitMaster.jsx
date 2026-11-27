@@ -12,6 +12,7 @@ import FilterDropdown from './components/FilterDropdown';
 import ImportModal from './components/ImportModal';
 import ScrollableTable from "../../../components/common/ScrollableTable";
 import CustomSelect from '../../../components/common/CustomSelect';
+import { getPortalBasePath } from '../../../utils/user';
 
 const UnitMaster = () => {
     const { t } = useTranslation(['modules', 'common']);
@@ -75,8 +76,7 @@ const UnitMaster = () => {
     }, [tableData, columnFilters]);
 
     const showToast = (message, type = 'success') => {
-        setToastState({ message, type });
-        setTimeout(() => setToastState(null), 3000);
+        setShowSuccessToast({ show: true, message, type });
     };
 
     const fetchUnits = async () => {
@@ -747,11 +747,11 @@ const UnitMaster = () => {
                 <UnitForm
                     mode={currentView.type}
                     initialData={currentView.data}
-                    onBack={() => navigate('/seller/masters/unit-master')}
-                    onEdit={(data) => navigate(`/seller/masters/unit-master/edit/${data.id}`)}
+                    onBack={() => navigate(`${getPortalBasePath(location.pathname)}/masters/unit-master`)}
+                    onEdit={(data) => navigate(`${getPortalBasePath(location.pathname)}/masters/unit-master/edit/${data.id}`)}
                     onSuccess={() => {
                         const message = currentView.type === 'add' ? 'Unit added successfully' : 'Unit edited successfully';
-                        navigate('/seller/masters/unit-master');
+                        navigate(`${getPortalBasePath(location.pathname)}/masters/unit-master`);
                         showToast(message);
                         fetchUnits();
                     }}

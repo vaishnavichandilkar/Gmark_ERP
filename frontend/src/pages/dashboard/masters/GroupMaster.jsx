@@ -11,6 +11,7 @@ import { translateDynamic } from '../../../utils/i18nUtils';
 import toast from 'react-hot-toast';
 import SuccessToast from './components/SuccessToast';
 import ScrollableTable from "../../../components/common/ScrollableTable";
+import { getPortalBasePath } from '../../../utils/user';
 
 const GroupMaster = () => {
     const { t } = useTranslation(['modules', 'common']);
@@ -86,7 +87,7 @@ const GroupMaster = () => {
             const group = findGroup(groups, id);
             if (group) {
                 if (group.is_predefined) {
-                    navigate('/seller/masters/group-master', { replace: true });
+                    navigate(`${getPortalBasePath(location.pathname)}/masters/group-master`, { replace: true });
                     showToast('Predefined groups cannot be edited or viewed', 'error');
                 } else {
                     const isView = location.pathname.includes('/view/');
@@ -512,25 +513,27 @@ const GroupMaster = () => {
     };
 
     if (currentView.type === 'view') {
+        const basePath = getPortalBasePath(location.pathname);
         return (
             <ViewGroup
                 initialData={currentView.data}
                 groups={groups}
-                onBack={() => navigate('/seller/masters/group-master')}
-                onEdit={() => navigate(`/seller/masters/group-master/edit/${currentView.data.id}`)}
+                onBack={() => navigate(`${basePath}/masters/group-master`)}
+                onEdit={() => navigate(`${basePath}/masters/group-master/edit/${currentView.data.id}`)}
             />
         );
     }
 
     if (currentView.type === 'add' || currentView.type === 'edit') {
+        const basePath = getPortalBasePath(location.pathname);
         return (
             <GroupForm
                 mode={currentView.type}
                 initialData={currentView.data}
-                onBack={() => navigate('/seller/masters/group-master')}
+                onBack={() => navigate(`${basePath}/masters/group-master`)}
                 onSuccess={() => {
                     fetchGroups();
-                    navigate('/seller/masters/group-master');
+                    navigate(`${basePath}/masters/group-master`);
                     showToast(currentView.type === 'add' ? 'Group added successfully' : 'Group updated successfully');
                 }}
             />

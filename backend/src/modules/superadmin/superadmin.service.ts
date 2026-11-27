@@ -200,7 +200,7 @@ export class SuperAdminService {
     async approveSeller(sellerId: number) {
         const user = await this.prisma.user.findUnique({ where: { id: sellerId } });
         if (!user) throw new BadRequestException('User not found');
-        if (user.role !== 'seller') throw new BadRequestException('Not a Seller user');
+        if (user.role !== 'seller' && user.role !== 'ADMIN') throw new BadRequestException('Not a Seller or Admin user');
         if (user.isApproved) throw new BadRequestException('User is already approved');
 
         await this.prisma.user.update({
@@ -287,7 +287,7 @@ export class SuperAdminService {
     async rejectSeller(sellerId: number, rejectionReason?: string) {
         const user = await this.prisma.user.findUnique({ where: { id: sellerId } });
         if (!user) throw new BadRequestException('User not found');
-        if (user.role !== 'seller') throw new BadRequestException('Not a Seller user');
+        if (user.role !== 'seller' && user.role !== 'ADMIN') throw new BadRequestException('Not a Seller or Admin user');
 
         if (rejectionReason) {
             this.validateRejectionReason(rejectionReason);
@@ -355,7 +355,24 @@ export class SuperAdminService {
     }
 
     async createAdmin(data: { name: string; email: string; phone: string; shopName?: string; password?: string }) {
-        const [firstName, ...lastNameParts] = data.name.split(' ');
+        const cleanName = (data.name || '').trim();
+        const cleanEmail = (data.email || '').trim();
+        const cleanPhone = (data.phone || '').trim();
+        const cleanShopName = (data.shopName || '').trim();
+        const [firstName, ...lastNameParts] = cleanName.split(/\s+/);
+
+        const existingUser = await this.prisma.user.findFirst({
+            where: {
+                OR: [
+                    ...(cleanPhone ? [{ phone: cleanPhone }] : []),
+                    ...(cleanEmail ? [{ email: cleanEmail }, { username: cleanEmail }] : []),
+                ],
+            },
+        });
+        if (existingUser) {
+            throw new BadRequestException('An account with this phone number or email already exists.');
+        }
+
         const bcrypt = await import('bcrypt');
         const passwordHash = data.password ? await bcrypt.hash(data.password, 10) : null;
 
@@ -363,24 +380,25 @@ export class SuperAdminService {
             data: {
                 first_name: firstName,
                 last_name: lastNameParts.join(' '),
-                email: data.email,
-                phone: data.phone,
-                username: data.email || data.phone,
-                role: 'seller',
+                email: cleanEmail,
+                phone: cleanPhone,
+                username: cleanEmail || cleanPhone,
+                role: 'ADMIN',
                 status: 'ACTIVE',
                 approvalStatus: 'PENDING',
                 isApproved: false,
                 isFirstApprovalLogin: true,
                 onboarded_at: null,
+                verified: true,
                 passwordHash: passwordHash,
             }
         });
 
-        if (data.shopName) {
+        if (cleanShopName) {
             await this.prisma.shopDetail.create({
                 data: {
                     userId: newAdmin.id,
-                    shopName: data.shopName,
+                    shopName: cleanShopName,
                     address: 'Registered Address',
                     pinCode: '000000',
                     state: 'Default State',
@@ -391,10 +409,11 @@ export class SuperAdminService {
 
         return {
             id: newAdmin.id,
-            name: data.name,
+            name: cleanName,
             email: newAdmin.email,
             phone: newAdmin.phone,
-            shopName: data.shopName || 'N/A',
+            shopName: cleanShopName || 'N/A',
+            role: newAdmin.role,
             approvalStatus: newAdmin.approvalStatus,
             status: newAdmin.status,
         };

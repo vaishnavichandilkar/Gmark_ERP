@@ -13,6 +13,7 @@ const ApplicationStatus = lazy(() => import("../pages/auth/ApplicationStatus"));
 
 // Dashboard Pages
 const DashboardLayout = lazy(() => import("../layout/dashboard/DashboardLayout"));
+const AdminLayout = lazy(() => import("../layout/admin/AdminLayout"));
 const Home = lazy(() => import("../pages/dashboard/home/Home"));
 
 // Masters Pages
@@ -70,8 +71,259 @@ import {
   Placeholder,
   InitialRedirect,
   AuthGuard,
-  ProtectedRoute
+  ProtectedRoute,
+  DashboardRedirect
 } from "./RouteGuards";
+
+const createErpModuleRoutes = () => [
+  {
+    index: true,
+    element: <Navigate to="reports" replace />,
+  },
+  {
+    path: "dashboard",
+    element: <Home />,
+  },
+  {
+    path: "reports",
+    element: <ReportDashboard />,
+  },
+  {
+    path: "masters",
+    element: <MastersLayout />,
+    children: [
+      {
+        index: true,
+        element: <GroupMaster />,
+      },
+      {
+        path: "group-master",
+        children: [
+          { index: true, element: <GroupMaster /> },
+          { path: "add", element: <GroupMaster /> },
+          { path: "view/:id", element: <GroupMaster /> },
+          { path: "edit/:id", element: <GroupMaster /> },
+        ],
+      },
+      {
+        path: "account-master",
+        children: [
+          { index: true, element: <AccountMaster /> },
+          { path: "add", element: <AccountMaster /> },
+          { path: "view/:id", element: <AccountMaster /> },
+          { path: "edit/:id", element: <AccountMaster /> },
+        ],
+      },
+      {
+        path: "unit-master",
+        children: [
+          { index: true, element: <UnitMaster /> },
+          { path: "add", element: <UnitMaster /> },
+          { path: "view/:id", element: <UnitMaster /> },
+          { path: "edit/:id", element: <UnitMaster /> },
+        ],
+      },
+      {
+        path: "category",
+        children: [
+          { index: true, element: <CategoryMaster /> },
+          { path: "add", element: <CategoryMaster /> },
+          { path: "edit/:id", element: <CategoryMaster /> },
+        ],
+      },
+      {
+        path: "product-master",
+        children: [
+          { index: true, element: <ProductMaster /> },
+          { path: "add", element: <ProductMaster /> },
+          { path: "view/:id", element: <ProductMaster /> },
+          { path: "edit/:id", element: <ProductMaster /> },
+        ],
+      },
+      {
+        path: "hsn-master",
+        children: [
+          { index: true, element: <HSNMasterPage /> },
+          { path: "add", element: <HSNMasterPage /> },
+          { path: "view/:id", element: <HSNMasterPage /> },
+          { path: "edit/:id", element: <HSNMasterPage /> },
+        ],
+      },
+      {
+        path: "employee-master",
+        children: [
+          { index: true, element: <EmployeeMaster /> },
+          { path: "add", element: <EmployeeMaster /> },
+          { path: "view/:id", element: <EmployeeMaster /> },
+          { path: "edit/:id", element: <EmployeeMaster /> },
+        ],
+      },
+      {
+        path: "department-master",
+        children: [
+          { index: true, element: <DepartmentMaster /> },
+          { path: "add", element: <DepartmentMaster /> },
+          { path: "view/:id", element: <DepartmentMaster /> },
+          { path: "edit/:id", element: <DepartmentMaster /> },
+        ],
+      },
+      {
+        path: "cost-centre-master",
+        children: [
+          { index: true, element: <CostCentreMaster /> },
+          { path: "add", element: <CostCentreMaster /> },
+          { path: "view/:id", element: <CostCentreMaster /> },
+          { path: "edit/:id", element: <CostCentreMaster /> },
+        ],
+      },
+      {
+        path: "asset-master",
+        children: [
+          { index: true, element: <AssetMaster /> },
+          { path: "add", element: <AssetMaster /> },
+          { path: "view/:id", element: <AssetMaster /> },
+          { path: "edit/:id", element: <AssetMaster /> },
+        ],
+      },
+    ],
+  },
+  {
+    path: "purchase",
+    element: <PurchaseLayout />,
+    children: [
+      {
+        index: true,
+        element: <PurchaseOrder />,
+      },
+      {
+        path: "order",
+        children: [
+          {
+            index: true,
+            element: <PurchaseOrder />,
+          },
+          {
+            path: "add",
+            element: <AddPO />,
+          },
+          {
+            path: "edit/:id",
+            element: <AddPO />,
+          },
+          {
+            path: "view/:id",
+            element: <ViewPO />,
+          },
+          {
+            path: "print",
+            element: <POPrintPreview />,
+          },
+        ],
+      },
+      {
+        path: "invoice",
+        children: [
+          {
+            index: true,
+            element: <PurchaseInvoice />,
+          },
+          {
+            path: "add",
+            element: <AddPurchaseInvoice />,
+          },
+          {
+            path: "edit/:id",
+            element: <AddPurchaseInvoice />,
+          },
+          {
+            path: "view/:id",
+            element: <ViewPurchaseInvoice />,
+          },
+        ],
+      },
+      {
+        path: "grn",
+        children: [
+          {
+            index: true,
+            element: <GRN />,
+          },
+          {
+            path: "add",
+            element: <AddGRN />,
+          },
+          {
+            path: "edit/:id",
+            element: <AddGRN />,
+          },
+          {
+            path: "view/:id",
+            element: <ViewGRN />,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    path: "sales",
+    element: <SalesLayout />,
+    children: [
+      {
+        index: true,
+        element: <SalesOrder />,
+      },
+      {
+        path: "order",
+        children: [
+          { index: true, element: <SalesOrder /> },
+          { path: "add", element: <AddSO /> },
+          { path: "edit/:id", element: <AddSO /> },
+          { path: "view/:id", element: <ViewSO /> },
+          { path: "print", element: <SOPrintPreview /> },
+        ],
+      },
+      {
+        path: "invoice",
+        children: [
+          { path: "preview", element: <SIPrintPreview /> },
+          { index: true, element: <SalesInvoice /> },
+          { path: "add", element: <AddSI /> },
+          { path: "edit/:id", element: <AddSI /> },
+          { path: "view/:id", element: <ViewSalesInvoice /> },
+        ],
+      },
+      {
+        path: "challan",
+        children: [
+          { index: true, element: <Challan /> },
+          { path: "add", element: <AddChallan /> },
+          { path: "edit/:id", element: <AddChallan /> },
+          { path: "view/:id", element: <ViewChallan /> },
+        ],
+      },
+    ],
+  },
+  {
+    path: "finance",
+    children: [
+      { index: true, element: <Finance /> },
+      { path: "ledger/:id", element: <LedgerView /> },
+    ],
+  },
+  {
+    path: "settings",
+    element: <SettingsLayout />,
+    children: [
+      { index: true, element: <SystemSettings /> },
+      { path: "user", element: <UserAccessPage /> },
+      { path: "user/manage-access", element: <ManageAccessPage /> },
+      {
+        path: "manage-access",
+        element: <ManageAccessPage />,
+      },
+    ],
+  },
+];
 
 // Super Admin Imports
 const SuperAdminLayout = lazy(() => import("../layout/superadmin/SuperAdminLayout"));
@@ -79,6 +331,7 @@ const SuperAdminDashboard = lazy(() => import("../pages/superadmin/SuperAdminDas
 const PendingSellers = lazy(() => import("../pages/superadmin/PendingSellers"));
 const ApprovedSellers = lazy(() => import("../pages/superadmin/ApprovedSellers"));
 const RejectedSellers = lazy(() => import("../pages/superadmin/RejectedSellers"));
+const AdminManagement = lazy(() => import("../pages/superadmin/AdminManagement"));
 
 export const router = createBrowserRouter([
   {
@@ -123,263 +376,25 @@ export const router = createBrowserRouter([
       },
       {
         path: "/dashboard",
-        element: <Navigate to="/seller/reports" replace />,
+        element: <DashboardRedirect />,
       },
       {
-        element: <ProtectedRoute allowedRoles={["SELLER"]} />,
+        element: <ProtectedRoute allowedRoles={["ADMIN"]} />,
+        children: [
+          {
+            path: "/admin",
+            element: <AdminLayout />,
+            children: createErpModuleRoutes(),
+          },
+        ],
+      },
+      {
+        element: <ProtectedRoute allowedRoles={["SELLER", "USER", "OPERATOR"]} />,
         children: [
           {
             path: "/seller",
             element: <DashboardLayout />,
-            children: [
-              {
-                index: true,
-                element: <Navigate to="reports" replace />,
-              },
-              {
-                path: "dashboard",
-                element: <Home />,
-              },
-              {
-                path: "reports",
-                element: <ReportDashboard />,
-              },
-              {
-                path: "masters",
-                element: <MastersLayout />,
-                children: [
-                  {
-                    index: true,
-                    element: <GroupMaster />,
-                  },
-                  {
-                    path: "group-master",
-                    children: [
-                      { index: true, element: <GroupMaster /> },
-                      { path: "add", element: <GroupMaster /> },
-                      { path: "view/:id", element: <GroupMaster /> },
-                      { path: "edit/:id", element: <GroupMaster /> },
-                    ],
-                  },
-                  {
-                    path: "account-master",
-                    children: [
-                      { index: true, element: <AccountMaster /> },
-                      { path: "add", element: <AccountMaster /> },
-                      { path: "view/:id", element: <AccountMaster /> },
-                      { path: "edit/:id", element: <AccountMaster /> },
-                    ],
-                  },
-                  {
-                    path: "unit-master",
-                    children: [
-                      { index: true, element: <UnitMaster /> },
-                      { path: "add", element: <UnitMaster /> },
-                      { path: "view/:id", element: <UnitMaster /> },
-                      { path: "edit/:id", element: <UnitMaster /> },
-                    ],
-                  },
-                  {
-                    path: "category",
-                    children: [
-                      { index: true, element: <CategoryMaster /> },
-                      { path: "add", element: <CategoryMaster /> },
-                      { path: "edit/:id", element: <CategoryMaster /> },
-                    ],
-                  },
-                  {
-                    path: "product-master",
-                    children: [
-                      { index: true, element: <ProductMaster /> },
-                      { path: "add", element: <ProductMaster /> },
-                      { path: "view/:id", element: <ProductMaster /> },
-                      { path: "edit/:id", element: <ProductMaster /> },
-                    ],
-                  },
-                  {
-                    path: "hsn-master",
-                    children: [
-                      { index: true, element: <HSNMasterPage /> },
-                      { path: "add", element: <HSNMasterPage /> },
-                      { path: "view/:id", element: <HSNMasterPage /> },
-                      { path: "edit/:id", element: <HSNMasterPage /> },
-                    ],
-                  },
-                  {
-                    path: "employee-master",
-                    children: [
-                      { index: true, element: <EmployeeMaster /> },
-                      { path: "add", element: <EmployeeMaster /> },
-                      { path: "view/:id", element: <EmployeeMaster /> },
-                      { path: "edit/:id", element: <EmployeeMaster /> },
-                    ],
-                  },
-                  {
-                    path: "department-master",
-                    children: [
-                      { index: true, element: <DepartmentMaster /> },
-                      { path: "add", element: <DepartmentMaster /> },
-                      { path: "view/:id", element: <DepartmentMaster /> },
-                      { path: "edit/:id", element: <DepartmentMaster /> },
-                    ],
-                  },
-                  {
-                    path: "cost-centre-master",
-                    children: [
-                      { index: true, element: <CostCentreMaster /> },
-                      { path: "add", element: <CostCentreMaster /> },
-                      { path: "view/:id", element: <CostCentreMaster /> },
-                      { path: "edit/:id", element: <CostCentreMaster /> },
-                    ],
-                  },
-                  {
-                    path: "asset-master",
-                    children: [
-                      { index: true, element: <AssetMaster /> },
-                      { path: "add", element: <AssetMaster /> },
-                      { path: "view/:id", element: <AssetMaster /> },
-                      { path: "edit/:id", element: <AssetMaster /> },
-                    ],
-                  },
-                ],
-              },
-              {
-                path: "purchase",
-                element: <PurchaseLayout />,
-                children: [
-                  {
-                    index: true,
-                    element: <PurchaseOrder />,
-                  },
-                  {
-                    path: "order",
-                    children: [
-                      {
-                        index: true,
-                        element: <PurchaseOrder />,
-                      },
-                      {
-                        path: "add",
-                        element: <AddPO />,
-                      },
-                      {
-                        path: "edit/:id",
-                        element: <AddPO />,
-                      },
-                      {
-                        path: "view/:id",
-                        element: <ViewPO />,
-                      },
-                      {
-                        path: "print",
-                        element: <POPrintPreview />,
-                      },
-                    ],
-                  },
-                  {
-                    path: "invoice",
-                    children: [
-                      {
-                        index: true,
-                        element: <PurchaseInvoice />,
-                      },
-                      {
-                        path: "add",
-                        element: <AddPurchaseInvoice />,
-                      },
-                      {
-                        path: "edit/:id",
-                        element: <AddPurchaseInvoice />,
-                      },
-                      {
-                        path: "view/:id",
-                        element: <ViewPurchaseInvoice />,
-                      },
-                    ],
-                  },
-                  {
-                    path: "grn",
-                    children: [
-                      {
-                        index: true,
-                        element: <GRN />,
-                      },
-                      {
-                        path: "add",
-                        element: <AddGRN />,
-                      },
-                      {
-                        path: "edit/:id",
-                        element: <AddGRN />,
-                      },
-                      {
-                        path: "view/:id",
-                        element: <ViewGRN />,
-                      },
-                    ],
-                  },
-                ],
-              },
-              {
-                path: "sales",
-                element: <SalesLayout />,
-                children: [
-                  {
-                    index: true,
-                    element: <SalesOrder />,
-                  },
-                  {
-                    path: "order",
-                    children: [
-                      { index: true, element: <SalesOrder /> },
-                      { path: "add", element: <AddSO /> },
-                      { path: "edit/:id", element: <AddSO /> },
-                      { path: "view/:id", element: <ViewSO /> },
-                      { path: "print", element: <SOPrintPreview /> },
-                    ],
-                  },
-                  {
-                    path: "invoice",
-                    children: [
-                      { path: "preview", element: <SIPrintPreview /> },
-                      { index: true, element: <SalesInvoice /> },
-                      { path: "add", element: <AddSI /> },
-                      { path: "edit/:id", element: <AddSI /> },
-                      { path: "view/:id", element: <ViewSalesInvoice /> },
-                    ],
-                  },
-                  {
-                    path: "challan",
-                    children: [
-                      { index: true, element: <Challan /> },
-                      { path: "add", element: <AddChallan /> },
-                      { path: "edit/:id", element: <AddChallan /> },
-                      { path: "view/:id", element: <ViewChallan /> },
-                    ],
-                  },
-                ],
-              },
-              {
-                path: "finance",
-                children: [
-                  { index: true, element: <Finance /> },
-                  { path: "ledger/:id", element: <LedgerView /> },
-                ]
-              },
-              {
-                path: "settings",
-                element: <SettingsLayout />,
-                children: [
-                  { index: true, element: <SystemSettings /> },
-                  { path: "user", element: <UserAccessPage /> },
-                  { path: "user/manage-access", element: <ManageAccessPage /> },
-                  {
-                    path: "manage-access",
-                    element: <ManageAccessPage />,
-                  },
-                ],
-              },
-            ],
+            children: createErpModuleRoutes(),
           },
         ],
       },
@@ -411,6 +426,14 @@ export const router = createBrowserRouter([
           {
             path: "rejected-sellers",
             element: <RejectedSellers />,
+          },
+          {
+            path: "admin-management",
+            element: <AdminManagement />,
+          },
+          {
+            path: "admins",
+            element: <AdminManagement />,
           },
         ],
       },

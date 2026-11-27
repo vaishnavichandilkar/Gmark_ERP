@@ -12,19 +12,21 @@ import {
 } from 'lucide-react';
 import logo from '../../assets/images/ERP_Logo1.png';
 import { useTranslation } from 'react-i18next';
+import { getPortalBasePath } from '../../utils/user';
 
-const Sidebar = ({ isOpen, setIsOpen }) => {
+const Sidebar = ({ isOpen, setIsOpen, basePath }) => {
     const { t } = useTranslation(['modules', 'terms']);
     const location = useLocation();
+    const portalBase = basePath || getPortalBasePath(location.pathname);
 
     const menuItems = [
-        { path: '/seller/dashboard', label: t('terms:dashboard'), icon: LayoutDashboard },
-        { path: '/seller/reports', label: t('reports'), icon: FileBarChart },
-        { path: '/seller/masters', label: t('masters'), icon: Database },
-        { path: '/seller/purchase', label: t('purchase'), icon: ShoppingCart },
-        { path: '/seller/sales', label: t('sales'), icon: TrendingUp },
-        { path: '/seller/finance', label: t('finance'), icon: Wallet },
-        { path: '/seller/settings', label: t('settings'), icon: Settings },
+        { path: `${portalBase}/dashboard`, label: t('terms:dashboard'), icon: LayoutDashboard },
+        { path: `${portalBase}/reports`, label: t('reports'), icon: FileBarChart },
+        { path: `${portalBase}/masters`, label: t('masters'), icon: Database },
+        { path: `${portalBase}/purchase`, label: t('purchase'), icon: ShoppingCart },
+        { path: `${portalBase}/sales`, label: t('sales'), icon: TrendingUp },
+        { path: `${portalBase}/finance`, label: t('finance'), icon: Wallet },
+        { path: `${portalBase}/settings`, label: t('settings'), icon: Settings },
     ];
 
 
@@ -75,9 +77,9 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                     <div className={`flex-1 overflow-y-auto py-5 flex flex-col gap-1.5 custom-scrollbar transition-all duration-300 ${isOpen ? 'px-3' : 'lg:px-2 px-3'}`}>
                         {menuItems.map((item, index) => {
                             const Icon = item.icon;
-                            const isDashboard = item.path === '/seller/dashboard';
+                            const isDashboard = item.path === `${portalBase}/dashboard`;
                             const isActive = isDashboard
-                                ? (location.pathname === '/seller/dashboard' || location.pathname === '/seller/dashboard/')
+                                ? (location.pathname === `${portalBase}/dashboard` || location.pathname === `${portalBase}/dashboard/`)
                                 : location.pathname.startsWith(item.path);
 
                             return (

@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { getSafeUser } from "../utils/user";
+import { getSafeUser, getRoleHomePath } from "../utils/user";
 
 const isUserOnboarded = (user) =>
   user.isOnboarded === true ||
@@ -25,6 +25,43 @@ export const Placeholder = ({ title, subtitle }) => (
   </div>
 );
 
+const resolveAuthenticatedRedirect = (user, locationPathname = "") => {
+  const role = (user.role || "").toString().toUpperCase();
+  if (role === "SUPERADMIN") {
+    return "/superadmin/dashboard";
+  }
+
+  if (role === "SELLER" || role === "ADMIN") {
+    if (!isUserOnboarded(user)) {
+      if (locationPathname === "/signup") {
+        return null;
+      }
+      return "/signup?step=1";
+    }
+    if (user.approvalStatus !== "APPROVED" || user.isFirstApprovalLogin) {
+      if (locationPathname === "/signup" && user.approvalStatus === "REJECTED") {
+        return null;
+      }
+      return "/application-status";
+    }
+    return getRoleHomePath(role);
+  }
+
+  if (role === "USER" || role === "OPERATOR") {
+    return "/seller/reports";
+  }
+
+  return null;
+};
+
+export const DashboardRedirect = () => {
+  const token = localStorage.getItem("token");
+  const refreshToken = localStorage.getItem("refreshToken");
+  if (!token && !refreshToken) return <Navigate to="/landing" replace />;
+  const user = getSafeUser();
+  return <Navigate to={resolveAuthenticatedRedirect(user) || "/landing"} replace />;
+};
+
 // Redirect logic
 export const InitialRedirect = () => {
   const isLanguageSelected =
@@ -35,19 +72,8 @@ export const InitialRedirect = () => {
 
   // If already logged in, go to correct dashboard or status page
   if ((token || refreshToken) && user.role) {
-    const role = (user.role || "").toString().toUpperCase();
-    if (role === "SUPERADMIN")
-      return <Navigate to="/superadmin/dashboard" replace />;
-
-    if (role === "SELLER" || role === "ADMIN") {
-      if (!isUserOnboarded(user)) {
-        return <Navigate to="/signup?step=1" replace />;
-      }
-      if (user.approvalStatus !== "APPROVED" || user.isFirstApprovalLogin) {
-        return <Navigate to="/application-status" replace />;
-      }
-      return <Navigate to="/seller/reports" replace />;
-    }
+    const target = resolveAuthenticatedRedirect(user);
+    if (target) return <Navigate to={target} replace />;
   }
 
   if (isLanguageSelected) {
@@ -65,27 +91,8 @@ export const AuthGuard = () => {
 
   // If already have a session, go to their dashboard or status page
   if ((token || refreshToken) && user.role) {
-    const role = (user.role || "").toString().toUpperCase();
-    if (role === "SUPERADMIN")
-      return <Navigate to="/superadmin/dashboard" replace />;
-
-    // Strictly block sellers from Auth flow if they are in PENDING, REJECTED, or first-time APPROVED
-    // EXCEPT when they are on the signup page to correct and resubmit a rejected application.
-    if (role === "SELLER" || role === "ADMIN") {
-      if (!isUserOnboarded(user)) {
-        if (location.pathname === "/signup") {
-          return <Outlet />;
-        }
-        return <Navigate to="/signup?step=1" replace />;
-      }
-      if (user.approvalStatus !== "APPROVED" || user.isFirstApprovalLogin) {
-        if (location.pathname === "/signup" && user.approvalStatus === "REJECTED") {
-          return <Outlet />;
-        }
-        return <Navigate to="/application-status" replace />;
-      }
-      return <Navigate to="/seller/reports" replace />;
-    }
+    const target = resolveAuthenticatedRedirect(user, location.pathname);
+    if (target) return <Navigate to={target} replace />;
   }
   return <Outlet />;
 };
@@ -95,13 +102,19 @@ export const ProtectedRoute = ({ allowedRoles }) => {
   const token = localStorage.getItem("token");
   const refreshToken = localStorage.getItem("refreshToken");
   const user = getSafeUser();
+  const location = useLocation();
 
   // Redirect to landing if no session at all
   if (!token && !refreshToken) return <Navigate to="/landing" replace />;
 
   const role = (user.role || "").toString().toUpperCase();
-  if (allowedRoles && !allowedRoles.includes(role)) {
-    return <Navigate to="/" replace />;
+  const normalizedAllowed = (allowedRoles || []).map((r) => r.toUpperCase());
+  if (allowedRoles && !normalizedAllowed.includes(role)) {
+    if (role === "ADMIN" && location.pathname.startsWith("/seller")) {
+      const adminTarget = `${location.pathname.replace(/^\/seller/, "/admin")}${location.search || ""}${location.hash || ""}`;
+      return <Navigate to={adminTarget} state={location.state} replace />;
+    }
+    return <Navigate to={resolveAuthenticatedRedirect(user) || "/"} replace />;
   }
 
   return <Outlet />;

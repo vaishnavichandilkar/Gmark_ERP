@@ -30,6 +30,7 @@ import ImportModal from "./components/ImportModal";
 import AddAsset from "./components/AddAsset";
 import ViewAsset from "./components/ViewAsset";
 import FilterDropdown from "./components/FilterDropdown";
+import { getPortalBasePath } from "../../../utils/user";
 
 const defaultFilters = {
   assetType: "",
@@ -424,15 +425,16 @@ const AssetMaster = () => {
 
   // Render View Mode
   if (currentView.type === "view") {
+    const basePath = getPortalBasePath(location.pathname);
     return (
       <ViewAsset
         initialData={currentView.data}
         onBack={() => {
-          navigate("/seller/masters/asset-master");
+          navigate(`${basePath}/masters/asset-master`);
           setCurrentView({ type: "list", data: null });
         }}
         onEdit={(asset) => {
-          navigate(`/seller/masters/asset-master/edit/${asset.id}`);
+          navigate(`${basePath}/masters/asset-master/edit/${asset.id}`);
           setCurrentView({ type: "edit", data: asset });
         }}
       />
@@ -441,16 +443,17 @@ const AssetMaster = () => {
 
   // Render Add / Edit View
   if (currentView.type === "add" || currentView.type === "edit") {
+    const basePath = getPortalBasePath(location.pathname);
     return (
       <AddAsset
         initialData={currentView.data}
         isEdit={currentView.type === "edit"}
         onBack={() => {
-          navigate("/seller/masters/asset-master");
+          navigate(`${basePath}/masters/asset-master`);
           setCurrentView({ type: "list", data: null });
         }}
         onSuccess={() => {
-          navigate("/seller/masters/asset-master");
+          navigate(`${basePath}/masters/asset-master`);
           setCurrentView({ type: "list", data: null });
           fetchAssets();
         }}

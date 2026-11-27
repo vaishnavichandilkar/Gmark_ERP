@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import ProductForm from "./components/ProductForm";
 import ViewProduct from "./components/ViewProduct";
 import { translateDynamic } from "../../../utils/i18nUtils";
+import { getPortalBasePath } from "../../../utils/user";
 import SuccessToast from "./components/SuccessToast";
 import FilterDropdown from "./components/FilterDropdown";
 import productService from "../../../services/productService";
@@ -1004,8 +1005,8 @@ const ProductMaster = () => {
       ) : currentView.type === "view" ? (
         <ViewProduct
           initialData={currentView.data}
-          onBack={() => navigate('/seller/masters/product-master')}
-          onEdit={(data) => navigate(`/seller/masters/product-master/edit/${data.id}`)}
+          onBack={() => navigate(`${getPortalBasePath(location.pathname)}/masters/product-master`)}
+          onEdit={(data) => navigate(`${getPortalBasePath(location.pathname)}/masters/product-master/edit/${data.id}`)}
         />
       ) : (
         <ProductForm
@@ -1016,10 +1017,10 @@ const ProductMaster = () => {
             if (redirect) {
               navigate(redirect, { replace: true });
             } else {
-              navigate('/seller/masters/product-master');
+              navigate(`${getPortalBasePath(location.pathname)}/masters/product-master`);
             }
           }}
-          onEdit={(data) => navigate(`/seller/masters/product-master/edit/${data.id}`)}
+          onEdit={(data) => navigate(`${getPortalBasePath(location.pathname)}/masters/product-master/edit/${data.id}`)}
           onSuccess={() => {
             const msg =
               currentView.type === "add"
@@ -1031,7 +1032,7 @@ const ProductMaster = () => {
             if (redirect && currentView.type === "add") {
               setTimeout(() => navigate(redirect, { replace: true }), 1500); // Redirect back after toast
             } else {
-              navigate('/seller/masters/product-master');
+              navigate(`${getPortalBasePath(location.pathname)}/masters/product-master`);
               fetchProducts();
             }
           }}

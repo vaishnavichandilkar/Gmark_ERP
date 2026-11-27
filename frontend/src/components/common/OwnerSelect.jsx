@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronDown, Plus, X, Lock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { getPortalBasePath } from '../../utils/user';
 
 const OwnerSelect = ({
     value,
@@ -80,7 +81,7 @@ const OwnerSelect = ({
         const deptQuery = selectedVertical?.departmentName
             ? `defaultVertical=${encodeURIComponent(selectedVertical.departmentName)}&`
             : '';
-        navigate(`/seller/masters/employee-master/add?${deptQuery}returnTo=${encodeURIComponent(returnUrl)}`);
+        navigate(`${getPortalBasePath(currentPath)}/masters/employee-master/add?${deptQuery}returnTo=${encodeURIComponent(returnUrl)}`);
     };
 
     if (isLocked) {

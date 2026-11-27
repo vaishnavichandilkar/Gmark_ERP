@@ -26,6 +26,7 @@ import ScrollableTable from '../../../components/common/ScrollableTable';
 import CustomSelect from '../../../components/common/CustomSelect';
 import * as XLSX from 'xlsx';
 import ImportModal from './components/ImportModal';
+import { getPortalBasePath } from '../../../utils/user';
 
 const DEPARTMENTS = [
   'IT',
@@ -389,7 +390,7 @@ const EmployeeMaster = () => {
     setSelectedEmp(null);
     const returnTo = searchParams.get('returnTo') || searchParams.get('redirect');
     const returnParam = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
-    navigate(`/seller/masters/employee-master/add${returnParam}`);
+    navigate(`${getPortalBasePath(location.pathname)}/masters/employee-master/add${returnParam}`);
     setViewMode('ADD');
   };
 
@@ -404,7 +405,7 @@ const EmployeeMaster = () => {
       reportingToId: emp.reportingToId || '',
     });
     setFiles({ aadhaarDoc: null, panDoc: null, esicDoc: null, uanDoc: null });
-    navigate(`/seller/masters/employee-master/view/${emp.id}`);
+    navigate(`${getPortalBasePath(location.pathname)}/masters/employee-master/view/${emp.id}`);
   };
 
   const handleBack = () => {
@@ -413,7 +414,7 @@ const EmployeeMaster = () => {
       navigate(returnTo, { replace: true });
       return;
     }
-    navigate('/seller/masters/employee-master');
+    navigate(`${getPortalBasePath(location.pathname)}/masters/employee-master`);
     setViewMode('GRID');
   };
 
@@ -507,7 +508,7 @@ const EmployeeMaster = () => {
         }
       }
 
-      navigate('/seller/masters/employee-master');
+      navigate(`${getPortalBasePath(location.pathname)}/masters/employee-master`);
       setViewMode('GRID');
       fetchEmployees();
     } catch (err) {
@@ -1759,9 +1760,8 @@ const EmployeeMaster = () => {
                     formDataObj.append('ifscCode', row['IFSC Code'] || 'IFSC0001');
                     formDataObj.append('branch', row['Branch'] || 'Main');
 
-                    await axios.post(`${API_BASE_URL}/masters/employee-master`, formDataObj, {
+                    await axiosInstance.post('/masters/employee-master', formDataObj, {
                       headers: {
-                        Authorization: `Bearer ${localStorage.getItem('token')}`,
                         'Content-Type': 'multipart/form-data',
                       }
                     });

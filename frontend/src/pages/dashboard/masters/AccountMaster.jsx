@@ -17,6 +17,7 @@ import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import ScrollableTable from "../../../components/common/ScrollableTable";
 import { sanitizePanInput } from '../../../utils/panUtils';
+import { getPortalBasePath } from '../../../utils/user';
 
 const AccountMaster = () => {
     const { t } = useTranslation(['common', 'modules']);
@@ -180,13 +181,13 @@ const AccountMaster = () => {
         };
         if (params.status === 'Active') params.status = 'ACTIVE';
         else if (params.status === 'InActive') params.status = 'INACTIVE';
-        
+
         Object.keys(params).forEach(k => {
             if (params[k] === '' || params[k] === undefined) {
                 delete params[k];
             }
         });
-        
+
         dispatch(fetchAllAccounts(params));
     }, [dispatch, currentPage, rowsPerPage, searchQuery, appliedFilters]);
 
@@ -212,14 +213,14 @@ const AccountMaster = () => {
     useEffect(() => {
         const handleClickOutside = (event) => {
             // Check if click was outside both desktop and mobile export triggers/menus
-            const isOutsideExport = 
+            const isOutsideExport =
                 (!exportRef.current || !exportRef.current.contains(event.target)) &&
                 !event.target.closest('.mobile-export-trigger');
-            
+
             if (isOutsideExport) {
                 setIsExportOpen(false);
             }
-            
+
             if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
                 setDropdownIndex(null);
             }
@@ -292,13 +293,13 @@ const AccountMaster = () => {
         };
         if (params.status === 'Active') params.status = 'ACTIVE';
         else if (params.status === 'InActive') params.status = 'INACTIVE';
-        
+
         Object.keys(params).forEach(k => {
             if (params[k] === '' || params[k] === undefined) {
                 delete params[k];
             }
         });
-        
+
         dispatch(fetchAllAccounts(params));
         showToast("Data refreshed successfully");
     };
@@ -327,7 +328,7 @@ const AccountMaster = () => {
                 try {
                     const errorData = JSON.parse(text);
                     message = errorData.message || message;
-                } catch (err) {}
+                } catch (err) { }
             } else if (e.response?.data?.message) {
                 message = e.response.data.message;
             }
@@ -359,7 +360,7 @@ const AccountMaster = () => {
                 try {
                     const errorData = JSON.parse(text);
                     message = errorData.message || message;
-                } catch (err) {}
+                } catch (err) { }
             } else if (e.response?.data?.message) {
                 message = e.response.data.message;
             }
@@ -392,10 +393,10 @@ const AccountMaster = () => {
 
     const toggleStatus = async (account, event) => {
         event?.stopPropagation();
-        
+
         const isCustomer = account.groupName?.includes('SUNDRY_DEBTORS') || !!account.customerCode;
         const isSupplier = account.groupName?.includes('SUNDRY_CREDITORS') || !!account.supplierCode;
-        
+
         if (account.status === 'ACTIVE' && isCustomer && isSupplier) {
             // Open selection modal
             setStatusConfirmModal({
@@ -408,8 +409,8 @@ const AccountMaster = () => {
 
         // Toggle normally
         const newStatus = account.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-        await dispatch(toggleAccountStatus({ 
-            id: account.id, 
+        await dispatch(toggleAccountStatus({
+            id: account.id,
             status: newStatus,
             customerStatus: newStatus,
             supplierStatus: newStatus
@@ -438,13 +439,14 @@ const AccountMaster = () => {
     };
 
     if (currentView === 'add' || currentView === 'edit') {
+        const basePath = getPortalBasePath(location.pathname);
         const handleBack = () => {
             const redirect = searchParams.get('redirect');
             if (redirect && currentView === 'add') {
                 navigate(redirect, { replace: true });
                 return;
             }
-            navigate('/seller/masters/account-master');
+            navigate(`${basePath}/masters/account-master`);
         };
 
         const handleSuccess = (response) => {
@@ -457,17 +459,17 @@ const AccountMaster = () => {
             } else {
                 dispatch(fetchAllAccounts({ page: currentPage, limit: rowsPerPage, search: searchQuery, ...appliedFilters }));
                 if (currentView === 'add') {
-                    navigate('/seller/masters/account-master');
+                    navigate(`${basePath}/masters/account-master`);
                 } else {
-                    navigate(`/seller/masters/account-master/view/${id}`);
+                    navigate(`${basePath}/masters/account-master/view/${id}`);
                 }
             }
         };
 
-        return <AddAccount 
-            initialData={selectedAccount} 
-            isEditMode={currentView === 'edit'} 
-            onBack={handleBack} 
+        return <AddAccount
+            initialData={selectedAccount}
+            isEditMode={currentView === 'edit'}
+            onBack={handleBack}
             onAddAccount={handleSuccess}
             onUpdateAccount={handleSuccess}
             onShowToast={showToast}
@@ -475,10 +477,11 @@ const AccountMaster = () => {
     }
 
     if (currentView === 'view') {
-        return <ViewAccount 
-            initialData={selectedAccount} 
-            onBack={() => navigate('/seller/masters/account-master')} 
-            onEdit={() => navigate(`/seller/masters/account-master/edit/${selectedAccount.id}`)} 
+        const basePath = getPortalBasePath(location.pathname);
+        return <ViewAccount
+            initialData={selectedAccount}
+            onBack={() => navigate(`${basePath}/masters/account-master`)}
+            onEdit={() => navigate(`${basePath}/masters/account-master/edit/${selectedAccount.id}`)}
         />;
     }
 
@@ -491,8 +494,8 @@ const AccountMaster = () => {
                         {t('modules:account_master')}
                     </h2>
 
-                    <button 
-                        onClick={() => navigate('add') }
+                    <button
+                        onClick={() => navigate('add')}
                         className="flex flex-row items-center justify-center gap-2 bg-[#073318] hover:bg-[#04200f] text-white px-6 h-[44px] rounded-[10px] text-[15px] font-bold transition-all shadow-sm active:scale-[0.98] shrink-0 whitespace-nowrap"
                     >
                         <Plus size={18} />
@@ -503,7 +506,7 @@ const AccountMaster = () => {
                 {/* Mobile Header - Stacked Layout */}
                 <div className="md:hidden flex flex-col gap-3">
                     <button
-                        onClick={() => navigate('add') }
+                        onClick={() => navigate('add')}
                         className="flex flex-row items-center justify-center gap-2 h-[42px] px-6 bg-[#073318] text-white rounded-[10px] text-[14px] font-bold active:scale-[0.98] transition-all shadow-md w-full max-w-[358px] self-center whitespace-nowrap"
                     >
                         <Plus size={18} strokeWidth={3} />
@@ -570,7 +573,7 @@ const AccountMaster = () => {
                         {/* Expandable Search */}
                         <div className={`relative h-full transition-all duration-300 flex items-center ${isSearchExpanded ? 'flex-1' : 'w-[42px]'}`}>
                             {!isSearchExpanded ? (
-                                <button 
+                                <button
                                     onClick={() => setIsSearchExpanded(true)}
                                     className="w-full h-full flex items-center justify-center text-gray-500"
                                 >
@@ -588,7 +591,7 @@ const AccountMaster = () => {
                                         className="w-full h-full bg-white border border-[#E5E7EB] rounded-[10px] pl-10 pr-10 text-[14px] outline-none shadow-sm placeholder:text-gray-400 font-medium"
                                     />
                                     {searchQuery && (
-                                        <button 
+                                        <button
                                             onClick={() => setSearchQuery('')}
                                             className="absolute right-3 text-gray-400"
                                         >
@@ -609,8 +612,8 @@ const AccountMaster = () => {
                                     <Download size={20} />
                                 </button>
                                 <div className="relative">
-                                    <button 
-                                        onClick={() => setIsExportOpen(!isExportOpen)} 
+                                    <button
+                                        onClick={() => setIsExportOpen(!isExportOpen)}
                                         className={`w-10 h-10 flex items-center justify-center transition-colors ${isExportOpen ? 'text-[#073318]' : 'text-gray-500'}`}
                                     >
                                         <Upload size={20} />
@@ -635,7 +638,7 @@ const AccountMaster = () => {
                                 </button>
                             </div>
                         ) : (
-                            <button 
+                            <button
                                 onClick={() => { setIsSearchExpanded(false); setSearchQuery(''); }}
                                 className="text-[14px] font-bold text-[#073318] px-2 animate-in fade-in duration-300"
                             >
@@ -821,31 +824,30 @@ const AccountMaster = () => {
                                         </button>
 
                                         {dropdownIndex === index && (
-                                            <div 
-                                                className={`absolute right-[80%] w-max min-w-[200px] bg-white border border-gray-100 rounded-[14px] shadow-[0_10px_40px_rgba(0,0,0,0.12)] z-[110] py-2 animate-in fade-in zoom-in-95 duration-200 text-left ${
-                                                    index >= paginatedData.length - 2 && paginatedData.length > 2
+                                            <div
+                                                className={`absolute right-[80%] w-max min-w-[200px] bg-white border border-gray-100 rounded-[14px] shadow-[0_10px_40px_rgba(0,0,0,0.12)] z-[110] py-2 animate-in fade-in zoom-in-95 duration-200 text-left ${index >= paginatedData.length - 2 && paginatedData.length > 2
                                                         ? 'bottom-0 mb-2'
                                                         : 'top-0 mt-2'
-                                                }`}
+                                                    }`}
                                             >
-                                                <button 
-                                                    onClick={(e) => { e.stopPropagation(); navigate(`view/${row.id}`); setDropdownIndex(null); }} 
+                                                <button
+                                                    onClick={(e) => { e.stopPropagation(); navigate(`view/${row.id}`); setDropdownIndex(null); }}
                                                     className="w-full px-5 py-3 flex items-center gap-3 text-[14px] text-gray-700 hover:bg-[#F9FAFB] hover:text-[#073318] transition-colors whitespace-nowrap font-bold"
                                                 >
                                                     <Eye size={18} className="text-gray-400" />
                                                     {t('modules:view_and_edit_account')}
                                                 </button>
                                                 <div className="h-[1px] bg-[#F3F4F6] mx-2 my-1" />
-                                                <button 
-                                                    onClick={(e) => { e.stopPropagation(); toggleStatus(row, e); }} 
+                                                <button
+                                                    onClick={(e) => { e.stopPropagation(); toggleStatus(row, e); }}
                                                     className="w-full px-5 py-3 flex items-center gap-3 text-[14px] text-gray-700 hover:bg-[#F9FAFB] hover:text-[#073318] transition-colors whitespace-nowrap font-bold"
                                                 >
                                                     <CheckCircle2 size={18} className={row.status === 'ACTIVE' ? 'text-gray-400' : 'text-[#073318]'} />
                                                     {row.status === 'ACTIVE' ? t('common:inactive') : t('common:active')}
                                                 </button>
                                                 <div className="h-[1px] bg-[#F3F4F6] mx-2 my-1" />
-                                                <button 
-                                                    onClick={(e) => { e.stopPropagation(); setDropdownIndex(null); handleDeleteAccount(row.id, row.accountName); }} 
+                                                <button
+                                                    onClick={(e) => { e.stopPropagation(); setDropdownIndex(null); handleDeleteAccount(row.id, row.accountName); }}
                                                     className="w-full px-5 py-3 flex items-center gap-3 text-[14px] text-red-600 hover:bg-red-50 transition-colors whitespace-nowrap font-bold"
                                                 >
                                                     <Trash2 size={18} className="text-red-500" />
@@ -875,7 +877,7 @@ const AccountMaster = () => {
                     <div className="flex items-center justify-between w-full sm:w-auto gap-3 text-[14px] text-[#6B7280] font-medium order-2 sm:order-1 border-t sm:border-0 pt-4 sm:pt-0">
                         <div className="flex items-center gap-2">
                             <span>{t('common:show')}</span>
-                            <CustomSelect 
+                            <CustomSelect
                                 value={rowsPerPage}
                                 onChange={(val) => {
                                     setRowsPerPage(val);
@@ -887,7 +889,7 @@ const AccountMaster = () => {
                             <span>{t('common:per_page')}</span>
                         </div>
                         <span className="sm:hidden text-gray-400">
-                             {totalItems > 0 ? `${startIndex + 1}-${endIndex} / ${totalItems}` : `0-0 / 0`}
+                            {totalItems > 0 ? `${startIndex + 1}-${endIndex} / ${totalItems}` : `0-0 / 0`}
                         </span>
                     </div>
 
@@ -896,7 +898,7 @@ const AccountMaster = () => {
                             {totalItems > 0 ? `${startIndex + 1}-${endIndex} of ${totalItems}` : `0-0 of 0`}
                         </span>
                         <div className="flex items-center justify-center gap-1.5 w-full sm:w-auto">
-                            <button 
+                            <button
                                 onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                                 disabled={currentPage === 1}
                                 className="flex-1 sm:flex-none w-10 h-10 flex items-center justify-center text-[#6B7280] bg-gray-50/50 sm:bg-transparent hover:bg-gray-50 hover:text-[#111827] disabled:opacity-30 disabled:cursor-not-allowed transition-all rounded-[10px] border border-transparent hover:border-gray-100"
@@ -905,7 +907,7 @@ const AccountMaster = () => {
                             </button>
                             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[180px] sm:max-w-none px-1">
                                 {getVisiblePages().map((page, index) => (
-                                    <button 
+                                    <button
                                         key={index}
                                         onClick={() => setCurrentPage(page)}
                                         className={`min-w-[36px] sm:min-w-[40px] h-[36px] sm:h-[40px] rounded-[10px] flex items-center justify-center transition-all text-[13px] sm:text-[14px] font-bold
@@ -918,7 +920,7 @@ const AccountMaster = () => {
                                     </button>
                                 ))}
                             </div>
-                            <button 
+                            <button
                                 onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
                                 disabled={currentPage === totalPages || totalPages === 0}
                                 className="flex-1 sm:flex-none w-10 h-10 flex items-center justify-center text-[#6B7280] bg-gray-50/50 sm:bg-transparent hover:bg-gray-50 hover:text-[#111827] disabled:opacity-30 disabled:cursor-not-allowed transition-all rounded-[10px] border border-transparent hover:border-gray-100"
@@ -945,116 +947,116 @@ const AccountMaster = () => {
                     </button>
                 </div>
 
-                        <div className="flex-1 px-5 sm:px-8 py-6 sm:py-8 overflow-y-auto space-y-6 sm:space-y-7 pb-32">
-                            <div className="space-y-2.5">
-                                <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:gst_no')}</label>
-                                <input
-                                    type="text"
-                                    name="gstNo"
-                                    value={filterInputs.gstNo}
-                                    onChange={handleFilterChange}
-                                    placeholder={t('modules:enter_gst_number')}
-                                    className="w-full h-[46px] border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-[#111827] outline-none focus:border-[#014A36] bg-white font-medium transition-all"
-                                />
-                            </div>
-                            <div className="space-y-2.5">
-                                <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:pan_no')}</label>
-                                <input
-                                    type="text"
-                                    name="panNo"
-                                    value={filterInputs.panNo}
-                                    onChange={handleFilterChange}
-                                    placeholder={t('modules:enter_pan_number')}
-                                    className="w-full h-[46px] border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-[#111827] outline-none focus:border-[#014A36] bg-white font-medium transition-all"
-                                />
-                            </div>
-                            <div className="space-y-2.5">
-                                <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:groupName')}</label>
-                                <div className="flex flex-col gap-3 mt-1">
-                                    <label className="flex items-center gap-3 cursor-pointer group">
-                                        <div className="relative flex items-center">
-                                            <input
-                                                type="checkbox"
-                                                name="groupName"
-                                                value="SUNDRY_DEBTORS"
-                                                checked={filterInputs.groupName?.includes('SUNDRY_DEBTORS')}
-                                                onChange={handleFilterChange}
-                                                className="peer appearance-none w-5 h-5 border-2 border-[#E5E7EB] rounded-md checked:bg-[#073318] checked:border-[#073318] transition-all cursor-pointer"
-                                            />
-                                            <Check className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white opacity-0 peer-checked:opacity-100 transition-opacity pointer-events-none" size={14} />
-                                        </div>
-                                        <span className="text-[14px] text-[#4B5563] group-hover:text-[#111827] transition-colors">{t('modules:sundry_debtors')}</span>
-                                    </label>
-                                    <label className="flex items-center gap-3 cursor-pointer group">
-                                        <div className="relative flex items-center">
-                                            <input
-                                                type="checkbox"
-                                                name="groupName"
-                                                value="SUNDRY_CREDITORS"
-                                                checked={filterInputs.groupName?.includes('SUNDRY_CREDITORS')}
-                                                onChange={handleFilterChange}
-                                                className="peer appearance-none w-5 h-5 border-2 border-[#E5E7EB] rounded-md checked:bg-[#073318] checked:border-[#073318] transition-all cursor-pointer"
-                                            />
-                                            <Check className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white opacity-0 peer-checked:opacity-100 transition-opacity pointer-events-none" size={14} />
-                                        </div>
-                                        <span className="text-[14px] text-[#4B5563] group-hover:text-[#111827] transition-colors">{t('modules:sundry_creditors')}</span>
-                                    </label>
+                <div className="flex-1 px-5 sm:px-8 py-6 sm:py-8 overflow-y-auto space-y-6 sm:space-y-7 pb-32">
+                    <div className="space-y-2.5">
+                        <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:gst_no')}</label>
+                        <input
+                            type="text"
+                            name="gstNo"
+                            value={filterInputs.gstNo}
+                            onChange={handleFilterChange}
+                            placeholder={t('modules:enter_gst_number')}
+                            className="w-full h-[46px] border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-[#111827] outline-none focus:border-[#014A36] bg-white font-medium transition-all"
+                        />
+                    </div>
+                    <div className="space-y-2.5">
+                        <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:pan_no')}</label>
+                        <input
+                            type="text"
+                            name="panNo"
+                            value={filterInputs.panNo}
+                            onChange={handleFilterChange}
+                            placeholder={t('modules:enter_pan_number')}
+                            className="w-full h-[46px] border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-[#111827] outline-none focus:border-[#014A36] bg-white font-medium transition-all"
+                        />
+                    </div>
+                    <div className="space-y-2.5">
+                        <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:groupName')}</label>
+                        <div className="flex flex-col gap-3 mt-1">
+                            <label className="flex items-center gap-3 cursor-pointer group">
+                                <div className="relative flex items-center">
+                                    <input
+                                        type="checkbox"
+                                        name="groupName"
+                                        value="SUNDRY_DEBTORS"
+                                        checked={filterInputs.groupName?.includes('SUNDRY_DEBTORS')}
+                                        onChange={handleFilterChange}
+                                        className="peer appearance-none w-5 h-5 border-2 border-[#E5E7EB] rounded-md checked:bg-[#073318] checked:border-[#073318] transition-all cursor-pointer"
+                                    />
+                                    <Check className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white opacity-0 peer-checked:opacity-100 transition-opacity pointer-events-none" size={14} />
                                 </div>
-                            </div>
-                            <div className="space-y-2.5">
-                                <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:customer_credit_days')}</label>
-                                <input
-                                    type="text"
-                                    name="customerCreditDays"
-                                    value={filterInputs.customerCreditDays}
-                                    onChange={handleFilterChange}
-                                    placeholder={t('modules:enter_credit_days', 'Enter credit days')}
-                                    className="w-full h-[46px] border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-[#111827] outline-none focus:border-[#014A36] bg-white font-medium transition-all"
-                                />
-                            </div>
-                            <div className="space-y-2.5">
-                                <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:supplier_credit_days')}</label>
-                                <input
-                                    type="text"
-                                    name="supplierCreditDays"
-                                    value={filterInputs.supplierCreditDays}
-                                    onChange={handleFilterChange}
-                                    placeholder={t('modules:enter_credit_days', 'Enter credit days')}
-                                    className="w-full h-[46px] border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-[#111827] outline-none focus:border-[#014A36] bg-white font-medium transition-all"
-                                />
-                            </div>
-                                <FilterDropdown
-                                    name="status"
-                                    value={filterInputs.status}
-                                    onChange={(e) => handleFilterChange(e)}
-                                    options={[
-                                        { label: t('common:all'), value: "" },
-                                        { label: t('common:active'), value: "Active" },
-                                        { label: t('common:inactive'), value: "InActive" }
-                                    ]}
-                                />
-                        </div>
-
-                        <div className="px-8 py-6 border-t border-[#E5E7EB] flex items-center gap-4 bg-white">
-                            <button
-                                onClick={handleClearFilter}
-                                className="flex-1 h-[46px] bg-white border border-[#E5E7EB] text-[#374151] text-[15px] font-semibold rounded-[10px] hover:bg-gray-50 transition-colors shadow-sm"
-                            >
-                                {t('modules:clear')}
-                            </button>
-                            <button
-                                onClick={applyFilters}
-                                className="flex-1 h-[46px] bg-[#073318] text-white rounded-[10px] text-[15px] font-bold hover:bg-[#04200f] transition-colors shadow-sm"
-                            >
-                                {t('modules:applyFilters')}
-                            </button>
+                                <span className="text-[14px] text-[#4B5563] group-hover:text-[#111827] transition-colors">{t('modules:sundry_debtors')}</span>
+                            </label>
+                            <label className="flex items-center gap-3 cursor-pointer group">
+                                <div className="relative flex items-center">
+                                    <input
+                                        type="checkbox"
+                                        name="groupName"
+                                        value="SUNDRY_CREDITORS"
+                                        checked={filterInputs.groupName?.includes('SUNDRY_CREDITORS')}
+                                        onChange={handleFilterChange}
+                                        className="peer appearance-none w-5 h-5 border-2 border-[#E5E7EB] rounded-md checked:bg-[#073318] checked:border-[#073318] transition-all cursor-pointer"
+                                    />
+                                    <Check className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white opacity-0 peer-checked:opacity-100 transition-opacity pointer-events-none" size={14} />
+                                </div>
+                                <span className="text-[14px] text-[#4B5563] group-hover:text-[#111827] transition-colors">{t('modules:sundry_creditors')}</span>
+                            </label>
                         </div>
                     </div>
+                    <div className="space-y-2.5">
+                        <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:customer_credit_days')}</label>
+                        <input
+                            type="text"
+                            name="customerCreditDays"
+                            value={filterInputs.customerCreditDays}
+                            onChange={handleFilterChange}
+                            placeholder={t('modules:enter_credit_days', 'Enter credit days')}
+                            className="w-full h-[46px] border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-[#111827] outline-none focus:border-[#014A36] bg-white font-medium transition-all"
+                        />
+                    </div>
+                    <div className="space-y-2.5">
+                        <label className="text-[14px] font-medium text-[#4B5563]">{t('modules:supplier_credit_days')}</label>
+                        <input
+                            type="text"
+                            name="supplierCreditDays"
+                            value={filterInputs.supplierCreditDays}
+                            onChange={handleFilterChange}
+                            placeholder={t('modules:enter_credit_days', 'Enter credit days')}
+                            className="w-full h-[46px] border border-[#E5E7EB] rounded-[10px] px-4 text-[14px] text-[#111827] outline-none focus:border-[#014A36] bg-white font-medium transition-all"
+                        />
+                    </div>
+                    <FilterDropdown
+                        name="status"
+                        value={filterInputs.status}
+                        onChange={(e) => handleFilterChange(e)}
+                        options={[
+                            { label: t('common:all'), value: "" },
+                            { label: t('common:active'), value: "Active" },
+                            { label: t('common:inactive'), value: "InActive" }
+                        ]}
+                    />
+                </div>
+
+                <div className="px-8 py-6 border-t border-[#E5E7EB] flex items-center gap-4 bg-white">
+                    <button
+                        onClick={handleClearFilter}
+                        className="flex-1 h-[46px] bg-white border border-[#E5E7EB] text-[#374151] text-[15px] font-semibold rounded-[10px] hover:bg-gray-50 transition-colors shadow-sm"
+                    >
+                        {t('modules:clear')}
+                    </button>
+                    <button
+                        onClick={applyFilters}
+                        className="flex-1 h-[46px] bg-[#073318] text-white rounded-[10px] text-[15px] font-bold hover:bg-[#04200f] transition-colors shadow-sm"
+                    >
+                        {t('modules:applyFilters')}
+                    </button>
+                </div>
+            </div>
             {toastMessage.show && (
-                <SuccessToast 
-                    message={toastMessage.message} 
+                <SuccessToast
+                    message={toastMessage.message}
                     type={toastMessage.type}
-                    onClose={() => setToastMessage({ ...toastMessage, show: false })} 
+                    onClose={() => setToastMessage({ ...toastMessage, show: false })}
                 />
             )}
             {isImportModalOpen && (
@@ -1076,7 +1078,7 @@ const AccountMaster = () => {
                     sampleHeaders={['Account Name*', 'Group Name*', 'GST NO', 'PAN NO*', 'Address1*', 'Address2', 'Pincode*', 'Area', 'Sub District', 'District', 'State', 'Country', 'Supplier Credit Days', 'Supplier Opening Balance', 'Supplier Balance Type', 'Customer Credit Days', 'Customer Opening Balance', 'Customer Balance Type', 'Customer Type', 'MSME Enabled', 'MSME ID', 'Reg.Under', 'Reg.Type', 'Status']}
                 />
             )}
-            
+
             {statusConfirmModal.show && (
                 <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/40 backdrop-blur-[4px] p-4 animate-in fade-in duration-200">
                     <div className="bg-white rounded-[20px] shadow-[0_20px_50px_rgba(0,0,0,0.15)] border border-[#E5E7EB] w-full max-w-[420px] overflow-hidden animate-in zoom-in-95 duration-200 font-['Plus_Jakarta_Sans']">
@@ -1084,19 +1086,19 @@ const AccountMaster = () => {
                             <h3 className="text-[16px] font-bold text-[#111827]">
                                 Inactivate Account Role
                             </h3>
-                            <button 
+                            <button
                                 onClick={() => setStatusConfirmModal({ show: false, account: null })}
                                 className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-all"
                             >
                                 <X size={18} />
                             </button>
                         </div>
-                        
+
                         <div className="p-6 flex flex-col gap-4">
                             <p className="text-[14px] text-gray-500 font-medium leading-relaxed">
                                 This account <strong>{statusConfirmModal.account?.accountName}</strong> operates as both a Customer and a Supplier. Which role would you like to make Inactive?
                             </p>
-                            
+
                             <div className="flex flex-col gap-2.5">
                                 <button
                                     onClick={async () => {
@@ -1115,7 +1117,7 @@ const AccountMaster = () => {
                                 >
                                     🚨 Inactivate Customer Only
                                 </button>
-                                
+
                                 <button
                                     onClick={async () => {
                                         const acc = statusConfirmModal.account;
@@ -1133,7 +1135,7 @@ const AccountMaster = () => {
                                 >
                                     🚨 Inactivate Supplier Only
                                 </button>
-                                
+
                                 <button
                                     onClick={async () => {
                                         const acc = statusConfirmModal.account;
@@ -1153,7 +1155,7 @@ const AccountMaster = () => {
                                 </button>
                             </div>
                         </div>
-                        
+
                         <div className="px-6 py-4 bg-gray-50 border-t border-[#F3F4F6] flex justify-end">
                             <button
                                 onClick={() => setStatusConfirmModal({ show: false, account: null })}

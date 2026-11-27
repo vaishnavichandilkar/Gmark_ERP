@@ -62,13 +62,14 @@ export const handleLoginSuccess = async (response, navigate) => {
             }
 
             if (status === 'APPROVED') {
+                const targetPath = (userRole || '').toUpperCase() === 'ADMIN' ? '/admin/reports' : '/seller/reports';
                 if (isFirst) {
                     navigate('/application-status', {
                         state: { status, isFirstApprovalLogin: true },
                         replace: true
                     });
                 } else {
-                    navigate('/seller/reports', { replace: true });
+                    navigate(targetPath, { replace: true });
                 }
                 return;
             }
@@ -96,5 +97,10 @@ export const handleLoginSuccess = async (response, navigate) => {
     }
 
     // Default route for standard users / operators
+    const normalizedRole = (userRole || '').toUpperCase();
+    if (normalizedRole === 'USER' || normalizedRole === 'OPERATOR') {
+        navigate('/seller/reports', { replace: true });
+        return;
+    }
     navigate('/success', { state: { mode: 'login' } });
 };

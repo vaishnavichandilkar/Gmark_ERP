@@ -2,30 +2,29 @@ import React from 'react';
 import { NavLink, Outlet, useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getPortalBasePath } from '../../../utils/user';
 
 const MastersLayout = () => {
     const { t } = useTranslation(['modules', 'common']);
     const location = useLocation();
+    const basePath = getPortalBasePath(location.pathname);
 
-    // Required Tab Sequence from User:
-    // 1. Group Master
-    // 2. Account Master
-    // 3. Unit Master
-    // 4. Category
-    // 5. Product Master
-    // 6. HSN Master
     const tabs = [
-        { name: t('group_master'), path: '/seller/masters/group-master' },
-        { name: t('account_master'), path: '/seller/masters/account-master' },
-        { name: t('unit_master'), path: '/seller/masters/unit-master' },
-        { name: t('category_master'), path: '/seller/masters/category' },
-        { name: t('hsn_master', 'HSN Master'), path: '/seller/masters/hsn-master' },
-        { name: t('product_master'), path: '/seller/masters/product-master' },
+        { name: t('group_master', 'Group Master'), path: `${basePath}/masters/group-master` },
+        { name: t('account_master', 'Account Master'), path: `${basePath}/masters/account-master` },
+        { name: t('unit_master', 'Unit Master'), path: `${basePath}/masters/unit-master` },
+        { name: t('category_master', 'Category Master'), path: `${basePath}/masters/category` },
+        { name: t('hsn_master', 'HSN Master'), path: `${basePath}/masters/hsn-master` },
+        { name: t('product_master', 'Product Master'), path: `${basePath}/masters/product-master` },
+        { name: t('employee_master', 'Employee Master'), path: `${basePath}/masters/employee-master` },
+        { name: t('department_master', 'Department Master'), path: `${basePath}/masters/department-master` },
+        { name: t('cost_centre_master', 'Cost Centre Master'), path: `${basePath}/masters/cost-centre-master` },
+        { name: t('asset_master', 'Asset Master'), path: `${basePath}/masters/asset-master` },
     ];
 
-    // If we are on the base /seller/masters route, redirect to the first tab (Group Master)
-    if (location.pathname === '/seller/masters' || location.pathname === '/seller/masters/') {
-        return <Navigate to="/seller/masters/group-master" replace />;
+    // If we are on the base masters route, redirect to the first tab (Group Master)
+    if (location.pathname === `${basePath}/masters` || location.pathname === `${basePath}/masters/`) {
+        return <Navigate to={`${basePath}/masters/group-master`} replace />;
     }
 
     return (
@@ -41,14 +40,14 @@ const MastersLayout = () => {
             </div>
 
             {/* Tab Navigation */}
-            <div className="border-b border-[#E5E7EB] mb-6 overflow-x-auto scroll-smooth pb-2 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-gray-200 [&::-webkit-scrollbar-thumb]:rounded-full">
-                <div className="flex items-center gap-2 md:gap-4 min-w-max md:min-w-full md:justify-center pb-1">
+            <div className="border-b border-[#E5E7EB] mb-6 pb-2">
+                <div className="flex flex-wrap items-center justify-start md:justify-center gap-2 pb-1">
                     {tabs.map((tab) => (
                         <NavLink
                             key={tab.path}
                             to={tab.path}
                             className={({ isActive }) =>
-                                `relative text-[14px] md:text-[16px] font-bold transition-all duration-300 ease-in-out whitespace-nowrap px-4 py-2.5 rounded-[12px]
+                                `relative text-[13px] md:text-[14px] font-bold transition-all duration-300 ease-in-out whitespace-nowrap px-3.5 py-2 rounded-[10px]
                                 ${isActive
                                     ? 'text-[#073318] bg-[#073318]/5 border-2 border-[#E5E7EB] shadow-sm shadow-[#073318]/10'
                                     : 'text-[#6B7280] hover:text-[#111827] hover:bg-gray-50 border-2 border-transparent'

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getSafeUser } from '../../utils/user';
+import { getSafeUser, getPortalBasePath } from '../../utils/user';
 import { Menu, User, Globe, ChevronDown, LayoutDashboard, FileBarChart, Database, ShoppingCart, TrendingUp, Settings as SettingsIcon, IndianRupee, Plus } from 'lucide-react';
 import logo from '../../assets/images/ERP_Logo2.png';
 import ProfilePopup from '../../components/common/ProfilePopup';
@@ -47,7 +47,7 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
         const segments = path.split('/').filter(Boolean);
 
         let IconComponent = LayoutDashboard;
-        const pathSegments = segments.filter(seg => seg !== 'seller' && seg !== 'dashboard');
+        const pathSegments = segments.filter(seg => seg !== 'seller' && seg !== 'admin' && seg !== 'dashboard');
 
         if (pathSegments.length > 0) {
             switch (pathSegments[0]) {
@@ -147,16 +147,17 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
         );
     };
 
+    const portalBase = getPortalBasePath(location.pathname);
     const quickActions = {
         purchase: [
-            { label: 'Purchase Order', path: '/seller/purchase/order/add' },
-            { label: 'GRN', path: '/seller/purchase/grn/add' }
+            { label: 'Purchase Order', path: `${portalBase}/purchase/order/add` },
+            { label: 'GRN', path: `${portalBase}/purchase/grn/add` }
         ],
         finance: [
-            { label: 'Receipt', path: '/seller/finance?tab=Bank Reconciliation&subTab=Receipts' },
-            { label: 'Payment', path: '/seller/finance?tab=Bank Reconciliation&subTab=Payments' },
-            { label: 'Contra', path: '/seller/finance?tab=Bank Reconciliation&subTab=Contra' },
-            { label: 'Journal', path: '/seller/finance?tab=Bank Reconciliation&subTab=JV' }
+            { label: 'Receipt', path: `${portalBase}/finance?tab=Bank Reconciliation&subTab=Receipts` },
+            { label: 'Payment', path: `${portalBase}/finance?tab=Bank Reconciliation&subTab=Payments` },
+            { label: 'Contra', path: `${portalBase}/finance?tab=Bank Reconciliation&subTab=Contra` },
+            { label: 'Journal', path: `${portalBase}/finance?tab=Bank Reconciliation&subTab=JV` }
         ]
     };
 
