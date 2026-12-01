@@ -81,6 +81,7 @@ const UnitMaster = () => {
 
     const fetchUnits = async () => {
         try {
+            setDebugError(null);
             setLoading(true);
             const params = {
                 page: currentPage.toString(),
