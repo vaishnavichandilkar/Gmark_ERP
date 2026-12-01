@@ -61,6 +61,10 @@ const reportService = {
     getSalesOutstandingReport: async (params) => {
         const response = await axiosInstance.get('/reports/sales-outstanding', { params });
         return response.data;
+    },
+    getPurchaseOutstandingReport: async (params) => {
+        const response = await axiosInstance.get('/reports/purchase-outstanding', { params });
+        return response.data;
     }
 };
 

@@ -699,3 +699,129 @@ export interface SalesOutstandingReportResponseDto {
   data: SalesOutstandingCustomerItemDto[];
   accountGroups: string[];
 }
+
+export class PurchaseOutstandingReportQueryDto {
+  @IsOptional()
+  @IsString()
+  asOnDate?: string;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @IsOptional()
+  @IsString()
+  msmeStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  accountGroup?: string;
+
+  @IsOptional()
+  @IsString()
+  supplierIds?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  belowDays?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  slab1Min?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  slab1Max?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  slab2Min?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  slab2Max?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  slab3Min?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  slab3Max?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  aboveDays?: number;
+}
+
+export interface PurchaseOutstandingInvoiceItemDto {
+  id: number;
+  invoiceNumber: string;
+  supplierInvoiceNumber?: string;
+  invoiceDate: string;
+  supplierInvoiceDate?: string;
+  dueDate: string;
+  creditDays: number;
+  grandTotal: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  daysOverdue: number;
+  agingBucket: string;
+  status: string;
+}
+
+export interface PurchaseOutstandingSupplierItemDto {
+  accountId: number;
+  accountName: string;
+  supplierCode: string;
+  displayName: string;
+  groupName: string[];
+  msmeEnabled: boolean;
+  msmeStatus: 'Yes' | 'No';
+  customerType?: string | null;
+  regType?: string | null;
+  msmeId?: string | null;
+  regDisplay: string;
+  invoiceAmount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  belowDaysAmount: number;
+  slab1Amount: number;
+  slab2Amount: number;
+  slab3Amount: number;
+  aboveDaysAmount: number;
+  totalAgingOutstanding: number;
+  invoicesCount: number;
+  invoices: PurchaseOutstandingInvoiceItemDto[];
+}
+
+export interface PurchaseOutstandingReportResponseDto {
+  companyName?: string;
+  asOnDate: string;
+  slabs: {
+    belowDays: number;
+    slab1Min: number;
+    slab1Max: number;
+    slab2Min: number;
+    slab2Max: number;
+    slab3Min: number;
+    slab3Max: number;
+    aboveDays: number;
+  };
+  summary: {
+    totalAccounts: number;
+    totalInvoiced: number;
+    totalPaid: number;
+    totalOutstanding: number;
+    agingTotals: {
+      belowDays: number;
+      slab1: number;
+      slab2: number;
+      slab3: number;
+      aboveDays: number;
+      grandTotal: number;
+    };
+  };
+  data: PurchaseOutstandingSupplierItemDto[];
+  accountGroups: string[];
+}

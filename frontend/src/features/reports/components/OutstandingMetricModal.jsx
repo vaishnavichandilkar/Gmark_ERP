@@ -94,8 +94,10 @@ const OutstandingMetricModal = ({
   asOnDate = '',
   slabs = { belowDays: 30, aboveDays: 90 },
   onSelectAccount,
+  entityType = 'customer',
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const isSupplier = entityType === 'supplier';
 
   // Overall calculations
   const totalInvoicedVal = Number(summaryMetrics.totalInvoiced || 0);
@@ -147,6 +149,7 @@ const OutstandingMetricModal = ({
           (a.accountName || '').toLowerCase().includes(q) ||
           (a.displayName || '').toLowerCase().includes(q) ||
           (a.customerCode || '').toLowerCase().includes(q) ||
+          (a.supplierCode || '').toLowerCase().includes(q) ||
           (a.customerType || '').toLowerCase().includes(q)
       );
     }
@@ -409,7 +412,7 @@ const OutstandingMetricModal = ({
                 <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   type="text"
-                  placeholder="Filter customers by name or code..."
+                  placeholder={isSupplier ? "Filter suppliers by name or code..." : "Filter customers by name or code..."}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#073318]"
@@ -426,7 +429,7 @@ const OutstandingMetricModal = ({
               </div>
 
               <div className="text-xs font-semibold text-gray-500">
-                Showing <span className="font-bold text-gray-800">{filteredAccounts.length}</span> of {accounts.length} customers
+                Showing <span className="font-bold text-gray-800">{filteredAccounts.length}</span> of {accounts.length} {isSupplier ? 'suppliers' : 'customers'}
               </div>
             </div>
 
@@ -435,7 +438,7 @@ const OutstandingMetricModal = ({
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-gray-100 text-gray-600 text-[11px] font-bold uppercase tracking-wider sticky top-0 z-10 border-b border-gray-200">
                   <tr>
-                    <th className="py-2.5 px-3">Customer</th>
+                    <th className="py-2.5 px-3">{isSupplier ? 'Supplier' : 'Customer'}</th>
                     <th className="py-2.5 px-3">Type</th>
                     <th className="py-2.5 px-3 text-center">Invoices</th>
                     <th className="py-2.5 px-3 text-right">Invoiced</th>
@@ -449,7 +452,7 @@ const OutstandingMetricModal = ({
                   {filteredAccounts.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="py-8 text-center text-gray-400 italic">
-                        No customer accounts match your search criteria.
+                        {isSupplier ? 'No supplier accounts match your search criteria.' : 'No customer accounts match your search criteria.'}
                       </td>
                     </tr>
                   ) : (
@@ -479,7 +482,7 @@ const OutstandingMetricModal = ({
                               <span>{cust.displayName || cust.accountName}</span>
                             </div>
                             <div className="text-[11px] font-mono text-gray-400">
-                              {cust.customerCode || '—'}
+                              {cust.supplierCode || cust.customerCode || '—'}
                             </div>
                           </td>
 

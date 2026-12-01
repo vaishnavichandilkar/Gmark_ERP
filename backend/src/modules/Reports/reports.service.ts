@@ -38,6 +38,10 @@ import {
   SalesOutstandingReportResponseDto,
   SalesOutstandingCustomerItemDto,
   SalesOutstandingInvoiceItemDto,
+  PurchaseOutstandingReportQueryDto,
+  PurchaseOutstandingReportResponseDto,
+  PurchaseOutstandingSupplierItemDto,
+  PurchaseOutstandingInvoiceItemDto,
 } from './dto/reports.dto';
 import { Prisma } from '@prisma/client';
 
@@ -2770,8 +2774,8 @@ export class ReportsService {
       customerStatus: 'ACTIVE',
       OR: [
         { customerCode: { not: null } },
-        { groupName: { hasSome: ['SUNDRY_DEBTORS', 'Sundry Debtors', 'Customers', 'Customer', 'Debtor'] } },
-        { accountType: 'Debtor' },
+        { groupName: { hasSome: ['SUNDRY_DEBTORS', 'Sundry Debtors'] } },
+        { accountType: { in: ['Debtor', 'CUSTOMER'] } },
       ],
     };
 
@@ -2813,7 +2817,7 @@ export class ReportsService {
       }
       const hasCode = !!(a.customerCode && a.customerCode.trim() !== '');
       const hasDebtorGroup = groupArr.some((g) =>
-        ['SUNDRY_DEBTORS', 'Sundry Debtors', 'Customers', 'Customer', 'Debtor'].includes(g)
+        ['SUNDRY_DEBTORS', 'Sundry Debtors'].includes(g)
       );
       const isDebtorType = a.accountType === 'Debtor' || a.accountType === 'CUSTOMER';
       return hasCode || hasDebtorGroup || isDebtorType;
@@ -3096,6 +3100,361 @@ export class ReportsService {
         agingTotals,
       },
       data: customerRows,
+      accountGroups: Array.from(accountGroupsSet),
+    };
+  }
+
+  async getPurchaseOutstandingReport(
+    userId: number,
+    query: PurchaseOutstandingReportQueryDto,
+  ): Promise<PurchaseOutstandingReportResponseDto> {
+    const asOnDateStr = query.asOnDate || new Date().toISOString().split('T')[0];
+    const asOnDate = new Date(asOnDateStr);
+    asOnDate.setHours(23, 59, 59, 999);
+
+    // Slabs configuration
+    const belowDays = Number(query.belowDays) > 0 ? Number(query.belowDays) : 30;
+    const slab1Min = Number(query.slab1Min) > 0 ? Number(query.slab1Min) : 30;
+    const slab1Max = Number(query.slab1Max) > 0 ? Number(query.slab1Max) : 44;
+    const slab2Min = Number(query.slab2Min) > 0 ? Number(query.slab2Min) : 45;
+    const slab2Max = Number(query.slab2Max) > 0 ? Number(query.slab2Max) : 59;
+    const slab3Min = Number(query.slab3Min) > 0 ? Number(query.slab3Min) : 60;
+    const slab3Max = Number(query.slab3Max) > 0 ? Number(query.slab3Max) : 89;
+    const aboveDays = Number(query.aboveDays) > 0 ? Number(query.aboveDays) : 90;
+
+    // 1. Fetch active supplier accounts for user
+    const accountWhere: any = {
+      userId,
+      status: 'ACTIVE',
+      supplierStatus: 'ACTIVE',
+      OR: [
+        { supplierCode: { not: null } },
+        { groupName: { hasSome: ['SUNDRY_CREDITORS', 'Sundry Creditors'] } },
+        { accountType: { in: ['Creditor', 'SUPPLIER'] } },
+      ],
+    };
+
+    if (query.supplierIds) {
+      const ids = query.supplierIds.split(',').map((id) => parseInt(id.trim(), 10)).filter((n) => !isNaN(n));
+      if (ids.length > 0) {
+        accountWhere.id = { in: ids };
+      }
+    }
+
+    if (query.msmeStatus && query.msmeStatus.toUpperCase() !== 'ALL') {
+      accountWhere.msmeEnabled = query.msmeStatus.toUpperCase() === 'YES';
+    }
+
+    const accounts = await this.prisma.accountMaster.findMany({
+      where: accountWhere,
+      select: {
+        id: true,
+        accountName: true,
+        supplierCode: true,
+        groupName: true,
+        accountType: true,
+        msmeEnabled: true,
+        msmeId: true,
+        regType: true,
+        customerType: true,
+        supplierCreditDays: true,
+      },
+      orderBy: { accountName: 'asc' },
+    });
+
+    const supplierAccounts = accounts.filter((a) => {
+      const groupArr = Array.isArray(a.groupName) ? a.groupName : [];
+      if (a.accountType === 'Bank' || groupArr.some((g) => ['Bank & Cash', 'BANK', 'Cash'].includes(g))) {
+        return false;
+      }
+      if (groupArr.includes('SUNDRY_DEBTORS') && !groupArr.includes('SUNDRY_CREDITORS')) {
+        return false;
+      }
+      const hasCode = !!(a.supplierCode && a.supplierCode.trim() !== '');
+      const hasCreditorGroup = groupArr.some((g) =>
+        ['SUNDRY_CREDITORS', 'Sundry Creditors'].includes(g)
+      );
+      const isCreditorType = a.accountType === 'Creditor' || a.accountType === 'SUPPLIER';
+      return hasCode || hasCreditorGroup || isCreditorType;
+    });
+
+    const accountGroupsSet = new Set<string>();
+    supplierAccounts.forEach((a) => {
+      if (Array.isArray(a.groupName)) {
+        a.groupName.forEach((g) => g && accountGroupsSet.add(g));
+      }
+    });
+
+    // 2. Fetch purchase invoices up to asOnDate
+    const purchaseInvoices = await this.prisma.purchaseInvoice.findMany({
+      where: {
+        userId,
+        status: { not: 'DELETED' as any },
+        invoiceDate: { lte: asOnDate },
+      },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        supplierInvoiceNumber: true,
+        supplierInvoiceDate: true,
+        invoiceDate: true,
+        bookingDate: true,
+        creditDays: true,
+        grandTotal: true,
+        supplierId: true,
+        supplierName: true,
+        status: true,
+      },
+      orderBy: { invoiceDate: 'asc' },
+    });
+
+    // Fetch user shop/company profile
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { shopDetail: true },
+    });
+    const companyName = user?.shopDetail?.shopName || 'A G CORPORATION';
+
+    // 3. Fetch payment settlements up to asOnDate
+    const settlements = await this.prisma.voucherSettlement.findMany({
+      where: {
+        voucher_type: 'PAYMENT',
+        created_at: { lte: asOnDate },
+      },
+      select: {
+        invoice_id: true,
+        ledger_id: true,
+        settled_amount: true,
+      },
+    });
+
+    const invoicePaidMap = new Map<number, number>();
+    const ledgerPaidMap = new Map<number, number>();
+
+    settlements.forEach((s) => {
+      const amt = Number(s.settled_amount || 0);
+      if (s.invoice_id) {
+        invoicePaidMap.set(s.invoice_id, (invoicePaidMap.get(s.invoice_id) || 0) + amt);
+      }
+      if (s.ledger_id) {
+        ledgerPaidMap.set(s.ledger_id, (ledgerPaidMap.get(s.ledger_id) || 0) + amt);
+      }
+    });
+
+    // Also fetch payment vouchers for this user up to asOnDate to catch direct/on-account payments
+    const paymentItems = await this.prisma.paymentVoucherItem.findMany({
+      where: {
+        paymentVoucher: {
+          createdBy: userId,
+          voucherDate: { lte: asOnDate },
+        },
+      },
+      select: {
+        accountId: true,
+        amount: true,
+      },
+    });
+
+    const accountPaymentMap = new Map<number, number>();
+    paymentItems.forEach((pi) => {
+      accountPaymentMap.set(
+        pi.accountId,
+        (accountPaymentMap.get(pi.accountId) || 0) + Number(pi.amount || 0),
+      );
+    });
+
+    const accById = new Map<number, typeof supplierAccounts[0]>();
+    const accByName = new Map<string, typeof supplierAccounts[0]>();
+    supplierAccounts.forEach((a) => {
+      accById.set(a.id, a);
+      accByName.set(a.accountName.trim().toLowerCase(), a);
+    });
+
+    // Group invoices by account
+    const invoicesByAccount = new Map<number, typeof purchaseInvoices>();
+    purchaseInvoices.forEach((inv) => {
+      let accId = inv.supplierId;
+      if (!accId && inv.supplierName) {
+        const found = accByName.get(inv.supplierName.trim().toLowerCase());
+        if (found) accId = found.id;
+      }
+      if (accId) {
+        if (!invoicesByAccount.has(accId)) invoicesByAccount.set(accId, []);
+        invoicesByAccount.get(accId)!.push(inv);
+      }
+    });
+
+    // 4. Compute supplier rows
+    let supplierRows: PurchaseOutstandingSupplierItemDto[] = supplierAccounts.map((account) => {
+      const invs = invoicesByAccount.get(account.id) || [];
+      let totalInvAmt = 0;
+      let totalInvoicePaid = 0;
+
+      let belowDaysAmt = 0;
+      let slab1Amt = 0;
+      let slab2Amt = 0;
+      let slab3Amt = 0;
+      let aboveDaysAmt = 0;
+
+      const invoiceItems: PurchaseOutstandingInvoiceItemDto[] = invs.map((inv) => {
+        const invTotal = Number(inv.grandTotal || 0);
+        const paid = Number(invoicePaidMap.get(inv.id) || 0);
+        const outstanding = invTotal - paid;
+
+        const invDateObj = new Date(inv.supplierInvoiceDate || inv.invoiceDate);
+        const creditDays = Number(inv.creditDays ?? account.supplierCreditDays ?? 0);
+        const dueDateObj = new Date(invDateObj);
+        dueDateObj.setDate(dueDateObj.getDate() + creditDays);
+
+        const diffTime = asOnDate.getTime() - dueDateObj.getTime();
+        const daysOverdue = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+
+        let agingBucket = '';
+        if (daysOverdue < belowDays) {
+          agingBucket = `< ${belowDays} Days`;
+          belowDaysAmt += outstanding;
+        } else if (daysOverdue >= slab1Min && daysOverdue <= slab1Max) {
+          agingBucket = `${slab1Min} to ${slab1Max} Days`;
+          slab1Amt += outstanding;
+        } else if (daysOverdue >= slab2Min && daysOverdue <= slab2Max) {
+          agingBucket = `${slab2Min} to ${slab2Max} Days`;
+          slab2Amt += outstanding;
+        } else if (daysOverdue >= slab3Min && daysOverdue <= slab3Max) {
+          agingBucket = `${slab3Min} to ${slab3Max} Days`;
+          slab3Amt += outstanding;
+        } else {
+          agingBucket = `≥ ${aboveDays} Days`;
+          aboveDaysAmt += outstanding;
+        }
+
+        totalInvAmt += invTotal;
+        totalInvoicePaid += paid;
+
+        return {
+          id: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          supplierInvoiceNumber: inv.supplierInvoiceNumber || undefined,
+          invoiceDate: inv.invoiceDate.toISOString().split('T')[0],
+          supplierInvoiceDate: inv.supplierInvoiceDate ? inv.supplierInvoiceDate.toISOString().split('T')[0] : undefined,
+          dueDate: dueDateObj.toISOString().split('T')[0],
+          creditDays,
+          grandTotal: Number(invTotal.toFixed(2)),
+          paidAmount: Number(paid.toFixed(2)),
+          outstandingAmount: Number(outstanding.toFixed(2)),
+          daysOverdue,
+          agingBucket,
+          status: inv.status,
+        };
+      });
+
+      // Total supplier payments from payments or settlements
+      const totalPaidAmt = Math.max(
+        totalInvoicePaid,
+        accountPaymentMap.get(account.id) || 0,
+        ledgerPaidMap.get(account.id) || 0,
+      );
+
+      // Net supplier outstanding
+      const totalOutstandingAmt = totalInvAmt - totalPaidAmt;
+
+      // Handle unallocated payments / excess payments across aging slabs
+      const excessPaid = totalPaidAmt - totalInvoicePaid;
+      if (excessPaid > 0.001) {
+        aboveDaysAmt -= excessPaid;
+      } else if (invs.length === 0 && totalPaidAmt > 0.001) {
+        aboveDaysAmt = -totalPaidAmt;
+      }
+
+      // Ensure buckets cleanly sum up to totalOutstandingAmt
+      const currentAgingSum = belowDaysAmt + slab1Amt + slab2Amt + slab3Amt + aboveDaysAmt;
+      const roundingDiff = totalOutstandingAmt - currentAgingSum;
+      if (Math.abs(roundingDiff) > 0.0001) {
+        aboveDaysAmt += roundingDiff;
+      }
+
+      const isMsme = Boolean(account.msmeEnabled);
+      const regDisplay = isMsme ? (account.msmeId || (account.regType ? String(account.regType) : 'Registered')) : '—';
+      const displayName = account.supplierCode ? `${account.accountName} (${account.supplierCode})` : `${account.accountName} (supplier)`;
+
+      return {
+        accountId: account.id,
+        accountName: account.accountName,
+        supplierCode: account.supplierCode || '',
+        displayName,
+        groupName: account.groupName || [],
+        msmeEnabled: isMsme,
+        msmeStatus: isMsme ? 'Yes' : 'No',
+        customerType: account.customerType ? String(account.customerType) : null,
+        regType: account.regType ? String(account.regType) : null,
+        msmeId: account.msmeId || null,
+        regDisplay,
+        invoiceAmount: Number(totalInvAmt.toFixed(2)),
+        paidAmount: Number(totalPaidAmt.toFixed(2)),
+        outstandingAmount: Number(totalOutstandingAmt.toFixed(2)),
+        belowDaysAmount: Number(belowDaysAmt.toFixed(2)),
+        slab1Amount: Number(slab1Amt.toFixed(2)),
+        slab2Amount: Number(slab2Amt.toFixed(2)),
+        slab3Amount: Number(slab3Amt.toFixed(2)),
+        aboveDaysAmount: Number(aboveDaysAmt.toFixed(2)),
+        totalAgingOutstanding: Number((belowDaysAmt + slab1Amt + slab2Amt + slab3Amt + aboveDaysAmt).toFixed(2)),
+        invoicesCount: invoiceItems.length,
+        invoices: invoiceItems,
+      };
+    });
+
+    // Search filter
+    if (query.search && query.search.trim()) {
+      const q = query.search.trim().toLowerCase();
+      supplierRows = supplierRows.filter((c) =>
+        c.accountName.toLowerCase().includes(q) ||
+        c.supplierCode.toLowerCase().includes(q) ||
+        c.displayName.toLowerCase().includes(q),
+      );
+    }
+
+    // Account group filter
+    if (query.accountGroup && query.accountGroup !== 'ALL') {
+      supplierRows = supplierRows.filter((c) =>
+        c.groupName.some((g) => g.toLowerCase() === query.accountGroup!.toLowerCase()),
+      );
+    }
+
+    // Summary calculation
+    const totalAccounts = supplierRows.length;
+    const totalInvoiced = Number(supplierRows.reduce((sum, c) => sum + c.invoiceAmount, 0).toFixed(2));
+    const totalPaid = Number(supplierRows.reduce((sum, c) => sum + c.paidAmount, 0).toFixed(2));
+    const totalOutstanding = Number(supplierRows.reduce((sum, c) => sum + c.outstandingAmount, 0).toFixed(2));
+
+    const agingTotals = {
+      belowDays: Number(supplierRows.reduce((sum, c) => sum + c.belowDaysAmount, 0).toFixed(2)),
+      slab1: Number(supplierRows.reduce((sum, c) => sum + c.slab1Amount, 0).toFixed(2)),
+      slab2: Number(supplierRows.reduce((sum, c) => sum + c.slab2Amount, 0).toFixed(2)),
+      slab3: Number(supplierRows.reduce((sum, c) => sum + c.slab3Amount, 0).toFixed(2)),
+      aboveDays: Number(supplierRows.reduce((sum, c) => sum + c.aboveDaysAmount, 0).toFixed(2)),
+      grandTotal: Number(supplierRows.reduce((sum, c) => sum + c.totalAgingOutstanding, 0).toFixed(2)),
+    };
+
+    return {
+      companyName,
+      asOnDate: asOnDateStr,
+      slabs: {
+        belowDays,
+        slab1Min,
+        slab1Max,
+        slab2Min,
+        slab2Max,
+        slab3Min,
+        slab3Max,
+        aboveDays,
+      },
+      summary: {
+        totalAccounts,
+        totalInvoiced,
+        totalPaid,
+        totalOutstanding,
+        agingTotals,
+      },
+      data: supplierRows,
       accountGroups: Array.from(accountGroupsSet),
     };
   }

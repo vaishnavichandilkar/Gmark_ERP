@@ -13,6 +13,7 @@ import {
   OverallSalesReportQueryDto,
   CustomerSalesReportQueryDto,
   SalesOutstandingReportQueryDto,
+  PurchaseOutstandingReportQueryDto,
 } from './dto/reports.dto';
 
 @ApiTags('Reports')
@@ -137,5 +138,15 @@ export class ReportsController {
   ) {
     const userId = req.user.userId || req.user.id;
     return this.reportsService.getSalesOutstandingReport(userId, query);
+  }
+
+  @Get('purchase-outstanding')
+  @ApiOperation({ summary: 'Get Purchase Outstanding Aging Report with configurable slabs' })
+  async getPurchaseOutstanding(
+    @Query() query: PurchaseOutstandingReportQueryDto,
+    @Request() req,
+  ) {
+    const userId = req.user.userId || req.user.id;
+    return this.reportsService.getPurchaseOutstandingReport(userId, query);
   }
 }

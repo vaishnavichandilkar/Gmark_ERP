@@ -17,6 +17,7 @@ import ReportTable from '../components/ReportTable';
 import BalanceSheetView from '../components/BalanceSheetView';
 import CustomerSalesReportView from '../components/CustomerSalesReportView';
 import SalesOutstandingReportView from '../components/SalesOutstandingReportView';
+import PurchaseOutstandingReportView from '../components/PurchaseOutstandingReportView';
 import reportService from '../../../services/reportService';
 
 const toLocalISOString = (d) => {
@@ -236,6 +237,18 @@ const ReportDashboard = () => {
         return 'OVERALL';
     }, [searchParams]);
     const [salesReportTab, setSalesReportTab] = useState(initialSalesSubTab); // 'OVERALL' | 'CUSTOMER' | 'OUTSTANDING'
+
+    const initialPurchaseSubTab = useMemo(() => {
+        const sub = searchParams.get('purchaseSubTab') || searchParams.get('purchaseTab');
+        if (sub) {
+            const upper = sub.toUpperCase();
+            if (['OVERALL', 'OUTSTANDING'].includes(upper)) {
+                return upper;
+            }
+        }
+        return 'OVERALL';
+    }, [searchParams]);
+    const [purchaseReportTab, setPurchaseReportTab] = useState(initialPurchaseSubTab); // 'OVERALL' | 'OUTSTANDING'
     const [timeFilter, setTimeFilter] = useState('MONTHLY'); // 'DAILY', 'WEEKLY', 'MONTHLY'
     const [detailView, setDetailView] = useState(null); // { type: 'PO', status: 'Created', data: [] }
     const [profitLossData, setProfitLossData] = useState(null);
@@ -907,6 +920,9 @@ const ReportDashboard = () => {
             );
         }
         if (activeTab === 'PURCHASE') {
+            if (purchaseReportTab === 'OUTSTANDING') {
+                return <PurchaseOutstandingReportView />;
+            }
             return (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                     <Card
@@ -2087,6 +2103,9 @@ const ReportDashboard = () => {
             );
         }
         if (activeTab === 'PURCHASE') {
+            if (purchaseReportTab === 'OUTSTANDING') {
+                return null;
+            }
             return (
                 <div className="mb-2">
                     {renderStatusCards('Purchase Orders Status', metrics.poStatuses, 'PO', poData)}
@@ -2385,6 +2404,9 @@ const ReportDashboard = () => {
         if (activeTab === 'SALES' && (salesReportTab === 'CUSTOMER' || salesReportTab === 'OUTSTANDING')) {
             return null;
         }
+        if (activeTab === 'PURCHASE' && purchaseReportTab === 'OUTSTANDING') {
+            return null;
+        }
 
         const timeFilterControl = (
             <div className="inline-flex bg-gray-100 rounded-lg p-1">
@@ -2549,6 +2571,35 @@ const ReportDashboard = () => {
                 </div>
             </div>
 
+            {activeTab === 'PURCHASE' && (
+                <div className="no-print flex items-center gap-2 mb-6">
+                    <button
+                        type="button"
+                        onClick={() => setPurchaseReportTab('OVERALL')}
+                        className={`flex items-center gap-2 px-4 py-2 text-xs md:text-sm font-semibold rounded-xl transition-all duration-200 cursor-pointer ${
+                            purchaseReportTab === 'OVERALL'
+                                ? 'bg-[#073318] text-white shadow-sm ring-2 ring-[#073318]/20'
+                                : 'bg-white text-gray-700 hover:text-[#073318] hover:bg-emerald-50/50 border border-gray-200'
+                        }`}
+                    >
+                        <ShoppingCart size={16} className={purchaseReportTab === 'OVERALL' ? 'text-[#10B981]' : 'text-gray-500'} />
+                        Overall Purchase Report
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setPurchaseReportTab('OUTSTANDING')}
+                        className={`flex items-center gap-2 px-4 py-2 text-xs md:text-sm font-semibold rounded-xl transition-all duration-200 cursor-pointer ${
+                            purchaseReportTab === 'OUTSTANDING'
+                                ? 'bg-[#073318] text-white shadow-sm ring-2 ring-[#073318]/20'
+                                : 'bg-white text-gray-700 hover:text-[#073318] hover:bg-emerald-50/50 border border-gray-200'
+                        }`}
+                    >
+                        <Clock size={16} className={purchaseReportTab === 'OUTSTANDING' ? 'text-[#10B981]' : 'text-gray-500'} />
+                        Purchase Outstanding Report
+                    </button>
+                </div>
+            )}
+
             {activeTab === 'SALES' && (
                 <div className="no-print flex items-center gap-2 mb-6">
                     <button
@@ -2589,7 +2640,7 @@ const ReportDashboard = () => {
                     </button>
                 </div>
             )}
-            {activeTab !== 'PROFIT_LOSS' && activeTab !== 'BALANCE_SHEET' && !(activeTab === 'SALES' && (salesReportTab === 'CUSTOMER' || salesReportTab === 'OUTSTANDING')) && renderPeriodFilterBar()}
+            {activeTab !== 'PROFIT_LOSS' && activeTab !== 'BALANCE_SHEET' && !(activeTab === 'SALES' && (salesReportTab === 'CUSTOMER' || salesReportTab === 'OUTSTANDING')) && !(activeTab === 'PURCHASE' && purchaseReportTab === 'OUTSTANDING') && renderPeriodFilterBar()}
             {renderSummaryCards()}
             {renderSelectedStatusCards()}
             {activeTab !== 'INVENTORY' && activeTab !== 'BALANCE_SHEET' && renderGraphs()}
