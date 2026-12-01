@@ -28,3 +28,15 @@ export class RefreshTokenDto {
     @IsNotEmpty()
     refreshToken: string;
 }
+
+export class PasswordLoginDto {
+    @ApiProperty({ example: 'EMP-0001' })
+    @IsString()
+    @IsNotEmpty()
+    identifier: string;
+
+    @ApiProperty({ example: 'Password@123' })
+    @IsString()
+    @IsNotEmpty()
+    password: string;
+}

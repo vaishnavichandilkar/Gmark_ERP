@@ -12,7 +12,7 @@ import {
     X,
     ShieldCheck
 } from 'lucide-react';
-import logo from '../../assets/images/ERP_Logo2.png';
+import logo from '../../assets/images/4MLogo.png';
 
 const SuperAdminLayout = () => {
     // Default sidebar to closed on mobile viewports, open on desktop
@@ -71,7 +71,7 @@ const SuperAdminLayout = () => {
                 <div className="h-16 flex items-center justify-between px-4 border-b border-gray-100">
                     {isSidebarOpen ? (
                         <div className="flex items-center justify-between w-full">
-                            <img src={logo} alt="Logo" className="h-8 max-w-[150px] object-contain" />
+                            <img src={logo} alt="4M Logo" className="h-8 max-w-[150px] object-contain" />
                             <button 
                                 onClick={() => setIsSidebarOpen(false)}
                                 className="p-1.5 text-gray-500 hover:bg-gray-100 rounded-lg md:hidden border-none bg-transparent cursor-pointer transition-colors"

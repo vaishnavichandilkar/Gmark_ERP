@@ -1,12 +1,16 @@
 import { PrismaClient } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 const prisma = new PrismaClient();
 
 async function main() {
 
     // 2. Seed System Admin (Superadmin)
     const adminPhone = '1111111111';
-    const existingAdmin = await prisma.user.findUnique({
-        where: { phone: adminPhone }
+    const defaultAdminPasswordHash = await bcrypt.hash('Admin@123', 10);
+    const existingAdmin = await prisma.user.findFirst({
+        where: {
+            OR: [{ phone: adminPhone }, { username: 'superadmin' }, { email: 'admin@weighpro.com' }],
+        },
     });
 
     if (!existingAdmin) {
@@ -14,8 +18,10 @@ async function main() {
             data: {
                 first_name: 'System',
                 last_name: 'Admin',
+                username: 'superadmin',
                 phone: adminPhone,
                 email: 'admin@weighpro.com',
+                passwordHash: defaultAdminPasswordHash,
                 role: 'superadmin',
                 isApproved: true,
                 approvalStatus: 'APPROVED',
@@ -26,8 +32,10 @@ async function main() {
         console.log('Default Superadmin user created.');
     } else {
         await prisma.user.update({
-            where: { phone: adminPhone },
+            where: { id: existingAdmin.id },
             data: {
+                ...(existingAdmin.username ? {} : { username: 'superadmin' }),
+                ...(existingAdmin.passwordHash ? {} : { passwordHash: defaultAdminPasswordHash }),
                 role: 'superadmin',
                 isApproved: true,
                 approvalStatus: 'APPROVED',

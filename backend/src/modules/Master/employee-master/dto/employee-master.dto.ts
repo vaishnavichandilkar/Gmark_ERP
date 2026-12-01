@@ -3,6 +3,11 @@ import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
 export class CreateEmployeeDto {
+    @ApiPropertyOptional({ example: 'EMP-0001' })
+    @IsOptional()
+    @IsString()
+    employeeCode?: string;
+
     @ApiProperty({ example: 'John Doe' })
     @IsString()
     @IsNotEmpty()

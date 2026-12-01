@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Globe, Check } from 'lucide-react';
+import { Globe, Check, Sliders } from 'lucide-react';
 import { updateLanguageApi } from '../../../services/authService';
+import { ProductPreferencesSection } from '../../../components/common/PreferencesModal';
 
 const SystemSettings = () => {
     const { t, i18n } = useTranslation(['modules', 'common']);
@@ -96,6 +97,21 @@ const SystemSettings = () => {
                             {message.text}
                         </div>
                     )}
+                </div>
+            </div>
+
+            <div className="mt-6 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className="p-6 border-b border-gray-100 flex items-center gap-3">
+                    <div className="p-2 bg-green-50 rounded-lg text-green-600">
+                        <Sliders size={20} />
+                    </div>
+                    <div>
+                        <h2 className="text-lg font-semibold text-gray-900">Product Modules</h2>
+                        <p className="text-sm text-gray-500">Choose one or more modules to enable for your workspace</p>
+                    </div>
+                </div>
+                <div className="p-6">
+                    <ProductPreferencesSection />
                 </div>
             </div>
         </div>

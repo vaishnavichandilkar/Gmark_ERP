@@ -3,9 +3,12 @@ import accessControlService from '../../services/accessControlService';
 import { getSafeUser } from '../../utils/user';
 import {
   PermissionContext,
-  normalizePermissionActionKey,
   usePermission,
 } from '../../hooks/usePermission';
+import {
+  evaluateAnyPermission,
+  evaluatePermission,
+} from '../../utils/permissionUtils';
 
 export const PermissionProvider = ({ children }) => {
   const [state, setState] = useState({
@@ -93,39 +96,12 @@ export const PermissionProvider = ({ children }) => {
   }, []);
 
   const hasPermission = useCallback(
-    (moduleKey, action = 'view') => {
-      if (state.isAdmin) return true;
-      if (!state.isAccessActive) return false;
-      if (!moduleKey) return true;
+    (moduleKey, action = 'view') => evaluatePermission(state, moduleKey, action),
+    [state],
+  );
 
-      const flagName = normalizePermissionActionKey(action);
-      const exactMod = state.permissions?.[moduleKey];
-      if (exactMod && exactMod[flagName] === true) {
-        return true;
-      }
-
-      if (
-        Object.keys(state.permissions || {}).length === 0 &&
-        state.legacyPermissions &&
-        typeof state.legacyPermissions === 'object'
-      ) {
-        const lowerKey = moduleKey.toLowerCase();
-        const legacyMatch = Object.keys(state.legacyPermissions).find((k) =>
-          lowerKey.startsWith(k.toLowerCase().replace(/s$/, '')),
-        );
-        if (legacyMatch && state.legacyPermissions[legacyMatch]) {
-          const legacyFlag =
-            flagName === 'canAdd'
-              ? 'canCreate'
-              : flagName === 'canEdit'
-                ? 'canUpdate'
-                : flagName;
-          return Boolean(state.legacyPermissions[legacyMatch][legacyFlag]);
-        }
-      }
-
-      return false;
-    },
+  const hasAnyPermission = useCallback(
+    (moduleKeys = [], action = 'view') => evaluateAnyPermission(state, moduleKeys, action),
     [state],
   );
 
@@ -133,9 +109,10 @@ export const PermissionProvider = ({ children }) => {
     () => ({
       ...state,
       hasPermission,
+      hasAnyPermission,
       refreshPermissions,
     }),
-    [state, hasPermission, refreshPermissions],
+    [state, hasPermission, hasAnyPermission, refreshPermissions],
   );
 
   return (

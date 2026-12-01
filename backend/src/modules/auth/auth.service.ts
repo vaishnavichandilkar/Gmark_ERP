@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, ConflictException, NotFoundException, Optional, Inject } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { LoginDto, RefreshTokenDto, SendLoginOtpDto } from './dto/auth.dto';
@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { SmsService } from '../otp/sms.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
+import { CmmsClientService } from '../integration/cmms-client.service';
 
 @Injectable()
 export class AuthService {
@@ -17,6 +18,7 @@ export class AuthService {
         private configService: ConfigService,
         private smsService: SmsService,
         private redisService: RedisService,
+        @Optional() @Inject(CmmsClientService) private readonly cmmsClient?: CmmsClientService,
     ) { }
 
     async sendLoginOtp(dto: SendLoginOtpDto) {
@@ -68,37 +70,122 @@ export class AuthService {
         const identifier = dto.identifier.trim();
         const cleanPhone = identifier.replace(/\D/g, '').slice(-10);
 
-        const user = await this.prisma.user.findFirst({
+        let user = await this.prisma.user.findFirst({
             where: {
                 OR: [
                     { email: identifier },
+                    { email: { equals: identifier, mode: 'insensitive' } },
                     { phone: identifier },
-                    ...(cleanPhone ? [{ phone: cleanPhone }] : []),
+                    ...(cleanPhone.length >= 10 ? [{ phone: cleanPhone }] : []),
                     { username: identifier },
+                    { username: { equals: identifier, mode: 'insensitive' } },
                 ]
             }
         });
 
-        if (!user) {
-            throw new UnauthorizedException('Invalid credentials');
-        }
-
-        if (!user.passwordHash) {
-            throw new BadRequestException('Password not set for this account. Please use OTP login.');
-        }
-
-        const isPasswordMatch = await bcrypt.compare(dto.password, user.passwordHash);
-        if (!isPasswordMatch) {
-            throw new UnauthorizedException('Invalid credentials');
+        if (user && user.passwordHash) {
+            const isPasswordMatch = await bcrypt.compare(dto.password, user.passwordHash);
+            if (!isPasswordMatch) {
+                throw new UnauthorizedException('Invalid credentials');
+            }
+        } else if (this.cmmsClient) {
+            const cmmsVerified = await this.verifyWithCmmsFallback(identifier, dto.password);
+            if (!cmmsVerified) {
+                if (user && !user.passwordHash) {
+                    throw new BadRequestException('Password not set for this account. Please contact administrator.');
+                }
+                throw new UnauthorizedException('Invalid credentials');
+            }
+            user = await this.syncErpUserFromCmms(cmmsVerified, dto.password, user);
+        } else {
+            if (!user) {
+                throw new UnauthorizedException('Invalid credentials');
+            }
+            throw new BadRequestException('Password not set for this account. Please contact administrator.');
         }
 
         const roleType = user.role.toUpperCase();
         this.verifyUserLoginStatus(user, roleType);
 
         const effectiveAdminId = (roleType === 'USER' || roleType === 'OPERATOR') ? (user.adminId || user.id) : user.id;
-        await this.ensureDefaultUnits(effectiveAdminId);
+        if (roleType !== 'SUPERADMIN') {
+            await this.ensureDefaultUnits(effectiveAdminId);
+        }
 
         return this.generateTokens(user, roleType);
+    }
+
+    private async verifyWithCmmsFallback(identifier: string, password: string) {
+        if (!this.cmmsClient) return null;
+        try {
+            const res = await this.cmmsClient.request<any>({
+                method: 'POST',
+                path: '/integration/internal/auth/verify-credentials',
+                body: { identifier, password },
+            });
+            const data = res?.data ?? res;
+            return data?.valid ? data : null;
+        } catch {
+            return null;
+        }
+    }
+
+    private async syncErpUserFromCmms(cmmsUser: any, rawPassword: string, existingErpUser?: any) {
+        const passwordHash = await bcrypt.hash(rawPassword, 10);
+        const cmmsRole = String(cmmsUser.role || '').toUpperCase();
+        const mappedRole = cmmsUser.isPlatformSuperAdmin
+            ? 'superadmin'
+            : cmmsRole === 'SUPER_ADMIN' || cmmsRole === 'SOCIETY_ADMIN'
+              ? 'seller'
+              : 'operator';
+
+        let target = existingErpUser || null;
+        if (!target && cmmsUser.erpUserId) {
+            target = await this.prisma.user.findUnique({ where: { id: Number(cmmsUser.erpUserId) } });
+        }
+        if (!target && cmmsUser.canonicalIdentityId) {
+            target = await this.prisma.user.findUnique({ where: { canonicalIdentityId: cmmsUser.canonicalIdentityId } });
+        }
+        if (!target && cmmsUser.isPlatformSuperAdmin) {
+            target = await this.prisma.user.findFirst({ where: { role: { in: ['superadmin', 'SUPERADMIN'] } } });
+        }
+
+        if (target) {
+            return this.prisma.user.update({
+                where: { id: target.id },
+                data: {
+                    passwordHash,
+                    ...(target.username ? {} : { username: cmmsUser.username }),
+                    ...(target.email || !cmmsUser.email ? {} : { email: cmmsUser.email }),
+                    ...(target.canonicalIdentityId ? {} : { canonicalIdentityId: cmmsUser.canonicalIdentityId }),
+                },
+            });
+        }
+
+        const adminId =
+            mappedRole === 'operator' && cmmsUser.erpTenantId
+                ? Number(cmmsUser.erpTenantId)
+                : null;
+
+        return this.prisma.user.create({
+            data: {
+                first_name: cmmsUser.firstName || cmmsUser.username || 'User',
+                last_name: cmmsUser.lastName || '',
+                username: cmmsUser.username || null,
+                email: cmmsUser.email || null,
+                phone: null,
+                role: mappedRole as any,
+                adminId,
+                passwordHash,
+                canonicalIdentityId: cmmsUser.canonicalIdentityId || crypto.randomUUID(),
+                verified: true,
+                isApproved: true,
+                approvalStatus: 'APPROVED',
+                status: 'ACTIVE',
+                onboarded_at: new Date(),
+                isFirstApprovalLogin: false,
+            },
+        });
     }
 
     private verifyUserLoginStatus(user: any, roleType: string) {
@@ -247,23 +334,36 @@ export class AuthService {
             }
         });
 
+        const canonicalIdentityId = user.canonicalIdentityId || crypto.randomUUID();
         await this.prisma.user.update({
             where: { id: user.id },
-            data: { refresh_token: refreshToken }
+            data: {
+                refresh_token: refreshToken,
+                ...(user.canonicalIdentityId ? {} : { canonicalIdentityId }),
+            }
         });
 
-        // 3. Fetch Profile from user_profiles table
-        const userProfile = await this.prisma.userProfile.findUnique({
-            where: { phone_number: user.phone }
-        });
+        // 3. Fetch Profile from user_profiles table (if phone exists)
+        const userProfile = user.phone
+            ? await this.prisma.userProfile.findUnique({ where: { phone_number: user.phone } })
+            : null;
+
+        const effectiveAdminId =
+            roleType === 'USER' || roleType === 'OPERATOR'
+                ? user.adminId || user.id
+                : roleType === 'SUPERADMIN'
+                  ? null
+                  : user.id;
 
         return {
             accessToken,
             refreshToken,
             user: {
                 id: user.id,
+                effectiveAdminId,
+                canonicalIdentityId,
                 phone: user.phone,
-                name: userProfile?.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.phone,
+                name: userProfile?.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.phone || user.username,
                 email: userProfile?.email || user.email,
                 username: user.username || username,
                 profileImage: userProfile?.profile_image,

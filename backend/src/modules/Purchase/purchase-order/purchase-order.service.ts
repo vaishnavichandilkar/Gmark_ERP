@@ -11,12 +11,12 @@ import { ImportValidationService } from '../../../common/services/import-validat
 const isValidGst = (gst?: string | null): boolean => {
   return Boolean(
     gst &&
-    gst.trim() !== '-' &&
-    gst.trim() !== '' &&
-    gst.trim().toUpperCase() !== 'N/A' &&
-    gst.trim().toUpperCase() !== 'NOT AVAILABLE' &&
-    gst.trim().toUpperCase() !== 'NOT AVAILABLE' &&
-    gst.trim().length >= 10
+      gst.trim() !== '-' &&
+      gst.trim() !== '' &&
+      gst.trim().toUpperCase() !== 'N/A' &&
+      gst.trim().toUpperCase() !== 'NOT AVAILABLE' &&
+      gst.trim().toUpperCase() !== 'NOT AVAILABLE' &&
+      gst.trim().length >= 10
   );
 };
 
@@ -25,7 +25,7 @@ export class PurchaseOrderService {
   constructor(
     private prisma: PrismaService,
     private importValidator: ImportValidationService,
-  ) { }
+  ) {}
 
   async getNextNumber(userId: number, tx?: Prisma.TransactionClient): Promise<string> {
     const client = tx || this.prisma;
@@ -201,7 +201,7 @@ export class PurchaseOrderService {
 
     return this.prisma.purchaseOrder.findMany({
       where,
-      include: {
+      include: { 
         items: true,
         costCentre: { select: { id: true, costCentreName: true, prefix: true } },
         department: { select: { id: true, departmentName: true, prefix: true } },
@@ -216,7 +216,7 @@ export class PurchaseOrderService {
   async findOne(id: number, userId: number) {
     const po = await this.prisma.purchaseOrder.findFirst({
       where: { id, userId },
-      include: {
+      include: { 
         items: true,
         costCentre: { select: { id: true, costCentreName: true, prefix: true } },
         department: { select: { id: true, departmentName: true, prefix: true } },
@@ -245,30 +245,30 @@ export class PurchaseOrderService {
 
     const items = updateDto.items
       ? updateDto.items.map((item) => {
-        const qty = Number(item.quantity || 0);
-        const rate = Number(item.rate || 0);
-        const discAmt = Number(item.discountAmount || item.discount || 0);
-        const discPct = Number(item.discountPercent || 0);
-        const taxPct = Number(item.taxPercent || 0);
-        const beforeTax = qty * rate - discAmt;
-        const taxAmt = isGstApplicable ? (beforeTax * taxPct) / 100 : 0;
-        return {
-          productCode: item.productCode,
-          productId: item.productId || null,
-          productName: item.productName,
-          hsnCode: item.hsnCode,
-          quantity: qty,
-          rate,
-          uom: item.uom,
-          discountPercent: discPct,
-          discountAmount: discAmt,
-          taxPercent: taxPct,
-          taxAmount: taxAmt,
-          totalAmount: beforeTax + taxAmt,
-          beforeTaxAmount: beforeTax,
-          printDescription: item.printDescription || item.productName,
-        };
-      })
+          const qty = Number(item.quantity || 0);
+          const rate = Number(item.rate || 0);
+          const discAmt = Number(item.discountAmount || item.discount || 0);
+          const discPct = Number(item.discountPercent || 0);
+          const taxPct = Number(item.taxPercent || 0);
+          const beforeTax = qty * rate - discAmt;
+          const taxAmt = isGstApplicable ? (beforeTax * taxPct) / 100 : 0;
+          return {
+            productCode: item.productCode,
+            productId: item.productId || null,
+            productName: item.productName,
+            hsnCode: item.hsnCode,
+            quantity: qty,
+            rate,
+            uom: item.uom,
+            discountPercent: discPct,
+            discountAmount: discAmt,
+            taxPercent: taxPct,
+            taxAmount: taxAmt,
+            totalAmount: beforeTax + taxAmt,
+            beforeTaxAmount: beforeTax,
+            printDescription: item.printDescription || item.productName,
+          };
+        })
       : undefined;
 
     const totalTax = items ? items.reduce((sum, item) => sum + item.taxAmount, 0) : undefined;

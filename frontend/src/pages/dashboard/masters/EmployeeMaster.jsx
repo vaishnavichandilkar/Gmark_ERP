@@ -1,23 +1,24 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { 
-  Plus, 
-  Search, 
-  RefreshCw, 
-  Upload, 
+import {
+  Plus,
+  Search,
+  RefreshCw,
+  Upload,
   Download,
-  ArrowLeft, 
+  ArrowLeft,
   ArrowRight,
-  Eye, 
-  Edit3, 
-  Trash2, 
+  Eye,
+  Edit3,
+  Trash2,
   MoreVertical,
-  UserCheck, 
+  UserCheck,
   X,
   FileText,
   FileSpreadsheet,
   ChevronsUpDown,
-  CheckCircle2
+  CheckCircle2,
+  AlertTriangle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import axiosInstance from '../../../services/axiosInstance';
@@ -27,6 +28,8 @@ import CustomSelect from '../../../components/common/CustomSelect';
 import * as XLSX from 'xlsx';
 import ImportModal from './components/ImportModal';
 import { getPortalBasePath } from '../../../utils/user';
+import { useProductEntitlements } from '../../../hooks/useProductEntitlements';
+import CmmsWorkspaceHost from '../cmms/CmmsWorkspaceHost';
 
 const DEPARTMENTS = [
   'IT',
@@ -91,7 +94,55 @@ const INITIAL_FORM = {
   branch: '',
 };
 
+const isAtLeast18YearsApart = (dobVal, dojVal) => {
+  if (!dobVal || !dojVal) return true;
+  const dob = new Date(dobVal);
+  const doj = new Date(dojVal);
+  if (Number.isNaN(dob.getTime()) || Number.isNaN(doj.getTime())) return true;
+  let age = doj.getUTCFullYear() - dob.getUTCFullYear();
+  const monthDiff = doj.getUTCMonth() - dob.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && doj.getUTCDate() < dob.getUTCDate())) {
+    age -= 1;
+  }
+  return age >= 18;
+};
+
+const ERP_MISSING_LABEL_MAP = {
+  'Address': 'address',
+  'Personal Email': 'personalEmail',
+  'Company Email': 'companyEmail',
+  'Official Email': 'companyEmail',
+  'Mobile Number (10 digits)': 'mobileNo',
+  'Salary Amount': 'salaryAmount',
+  'Blood Group': 'bloodGroup',
+  'Gender': 'gender',
+  'Employment Type': 'employmentType',
+  'Payment Mode': 'paymentMode',
+  'Date of Birth': 'dob',
+  'Date of Birth (18+ at joining)': 'dob',
+  'Date of Joining': 'dateOfJoining',
+  'Emergency Contact Name': 'emergencyName',
+  'Emergency Contact Mobile': 'emergencyMobile',
+  'Aadhaar Number': 'aadhaarNo',
+  'PAN Number': 'panNo',
+  'Bank Name': 'bankName',
+  'Account Number': 'accountNumber',
+  'IFSC Code': 'ifscCode',
+  'Bank Branch': 'branch',
+};
+
 const EmployeeMaster = () => {
+  const entitlements = useProductEntitlements();
+  const isCmmsActive = entitlements.cmmsEnabled || entitlements.iotEnabled;
+
+  if (!entitlements.erpEnabled && isCmmsActive) {
+    return <CmmsWorkspaceHost initialPath="/master/employee" />;
+  }
+
+  return <ErpEmployeeMasterView isCmmsActive={isCmmsActive} />;
+};
+
+const ErpEmployeeMasterView = ({ isCmmsActive }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams();
@@ -165,6 +216,7 @@ const EmployeeMaster = () => {
     accountNumber: '',
     status: '',
   });
+  const [showPendingOnly, setShowPendingOnly] = useState('all'); // 'all' | 'erp' | 'cmms'
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -287,9 +339,46 @@ const EmployeeMaster = () => {
     fetchShiftOptions();
   }, []);
 
+  const erpPendingEmployees = useMemo(
+    () => (Array.isArray(employees) ? employees.filter((e) => e.erpProfileComplete === false) : []),
+    [employees]
+  );
+
+  const cmmsPendingEmployees = useMemo(
+    () => (isCmmsActive && Array.isArray(employees) ? employees.filter((e) => e.cmmsProfileComplete === false) : []),
+    [employees, isCmmsActive]
+  );
+
+  const hasAnyPending = erpPendingEmployees.length > 0 || cmmsPendingEmployees.length > 0;
+  const showProfileCol = isCmmsActive || hasAnyPending;
+
+  const missingFieldKeys = useMemo(() => {
+    const keys = new Set();
+    if (!selectedEmp) return keys;
+    (selectedEmp.missingErpFields || []).forEach((label) => {
+      if (ERP_MISSING_LABEL_MAP[label]) keys.add(ERP_MISSING_LABEL_MAP[label]);
+    });
+    if (isCmmsActive) {
+      (selectedEmp.missingCmmsFields || []).forEach((label) => {
+        if (ERP_MISSING_LABEL_MAP[label]) keys.add(ERP_MISSING_LABEL_MAP[label]);
+      });
+    }
+    return keys;
+  }, [selectedEmp, isCmmsActive]);
+
+  const isFieldPending = (fieldName) => viewMode === 'EDIT' && missingFieldKeys.has(fieldName);
+  const pendingBorderCls = (fieldName) =>
+    isFieldPending(fieldName) ? 'border-amber-400 bg-amber-50/40' : 'border-[#E5E7EB]';
+
   // Filtered & Paginated Table Data
   const filteredEmployees = useMemo(() => {
     let list = Array.isArray(employees) ? employees : [];
+
+    if (showPendingOnly === 'erp') {
+      list = list.filter((emp) => emp.erpProfileComplete === false);
+    } else if (showPendingOnly === 'cmms') {
+      list = list.filter((emp) => emp.cmmsProfileComplete === false);
+    }
 
     Object.keys(columnFilters).forEach(key => {
       const val = columnFilters[key].toLowerCase().trim();
@@ -312,7 +401,7 @@ const EmployeeMaster = () => {
     });
 
     return list;
-  }, [employees, columnFilters]);
+  }, [employees, columnFilters, showPendingOnly]);
 
   const totalItems = filteredEmployees.length;
   const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
@@ -332,6 +421,14 @@ const EmployeeMaster = () => {
   };
 
   const initializedPathRef = useRef('');
+
+  const hydrateFormFromEmployee = (emp) => ({
+    ...emp,
+    dateOfJoining: emp.dateOfJoining ? new Date(emp.dateOfJoining).toISOString().split('T')[0] : '',
+    dob: emp.dob ? new Date(emp.dob).toISOString().split('T')[0] : '',
+    salaryAmount: emp.salaryAmount === 0 && emp.erpProfileComplete === false ? '' : (emp.salaryAmount ?? ''),
+    reportingToId: emp.reportingToId || '',
+  });
 
   useEffect(() => {
     const pathname = location.pathname;
@@ -353,12 +450,7 @@ const EmployeeMaster = () => {
       if (emp && initializedPathRef.current !== pathname) {
         initializedPathRef.current = pathname;
         setSelectedEmp(emp);
-        setFormData({
-          ...emp,
-          dateOfJoining: emp.dateOfJoining ? new Date(emp.dateOfJoining).toISOString().split('T')[0] : '',
-          dob: emp.dob ? new Date(emp.dob).toISOString().split('T')[0] : '',
-          reportingToId: emp.reportingToId || '',
-        });
+        setFormData(hydrateFormFromEmployee(emp));
       }
     } else if (pathname.includes('/view/') && id) {
       setViewMode('VIEW');
@@ -366,12 +458,7 @@ const EmployeeMaster = () => {
       if (emp && initializedPathRef.current !== pathname) {
         initializedPathRef.current = pathname;
         setSelectedEmp(emp);
-        setFormData({
-          ...emp,
-          dateOfJoining: emp.dateOfJoining ? new Date(emp.dateOfJoining).toISOString().split('T')[0] : '',
-          dob: emp.dob ? new Date(emp.dob).toISOString().split('T')[0] : '',
-          reportingToId: emp.reportingToId || '',
-        });
+        setFormData(hydrateFormFromEmployee(emp));
       }
     } else {
       initializedPathRef.current = pathname;
@@ -394,18 +481,13 @@ const EmployeeMaster = () => {
     setViewMode('ADD');
   };
 
-  const handleOpenEdit = (emp) => {
+  const handleOpenEdit = (emp, openDirectEdit = false) => {
     fetchReportingList();
     fetchDepartmentOptions();
     setSelectedEmp(emp);
-    setFormData({
-      ...emp,
-      dateOfJoining: emp.dateOfJoining ? new Date(emp.dateOfJoining).toISOString().split('T')[0] : '',
-      dob: emp.dob ? new Date(emp.dob).toISOString().split('T')[0] : '',
-      reportingToId: emp.reportingToId || '',
-    });
+    setFormData(hydrateFormFromEmployee(emp));
     setFiles({ aadhaarDoc: null, panDoc: null, esicDoc: null, uanDoc: null });
-    navigate(`${getPortalBasePath(location.pathname)}/masters/employee-master/view/${emp.id}`);
+    navigate(`${getPortalBasePath(location.pathname)}/masters/employee-master/${openDirectEdit ? 'edit' : 'view'}/${emp.id}`);
   };
 
   const handleBack = () => {
@@ -434,22 +516,40 @@ const EmployeeMaster = () => {
   const handleSaveEmployee = async (e) => {
     e.preventDefault();
 
-    if (!formData.name.trim()) return toast.error('Employee Name is required');
-    if (!formData.address.trim()) return toast.error('Address is required');
-    if (!formData.mobileNo.trim()) return toast.error('Mobile Number is required');
+    if (!formData.name?.trim()) return toast.error('Employee Name is required');
+    if (!formData.address?.trim()) return toast.error('Address is required');
+    if (!formData.mobileNo?.trim()) return toast.error('Mobile Number is required');
     if (!formData.department) return toast.error('Department is required');
-    if (!formData.personalEmail.trim()) return toast.error('Personal Email is required');
+    if (!formData.personalEmail?.trim()) return toast.error('Personal Email is required');
     if (!formData.dateOfJoining) return toast.error('Date of Joining is required');
     if (!formData.dob) return toast.error('Date of Birth is required');
-    if (!formData.designation.trim()) return toast.error('Designation is required');
-    if (!formData.salaryAmount) return toast.error('Salary Amount is required');
+    if (!formData.designation?.trim()) return toast.error('Designation is required');
+    if (!formData.salaryAmount || Number(formData.salaryAmount) <= 0) {
+      return toast.error('Salary Amount (> 0) is required');
+    }
 
-    if (!formData.emergencyName.trim() || !formData.emergencyMobile.trim()) {
+    if (formData.companyEmail?.trim() && formData.companyEmail.trim().toLowerCase() === formData.personalEmail.trim().toLowerCase()) {
+      return toast.error('Company / Official Email must be different from Personal Email');
+    }
+
+    if (isCmmsActive) {
+      if (!formData.companyEmail?.trim()) {
+        return toast.error('Official / Company Email is required when CMMS is enabled');
+      }
+      if (!/^[6-9]\d{9}$/.test(formData.mobileNo.trim())) {
+        return toast.error('Mobile Number must be a valid 10-digit Indian mobile number starting with 6-9 for CMMS');
+      }
+      if (!isAtLeast18YearsApart(formData.dob, formData.dateOfJoining)) {
+        return toast.error('Employee must be at least 18 years old on the Date of Joining');
+      }
+    }
+
+    if (!formData.emergencyName?.trim() || !formData.emergencyMobile?.trim()) {
       return toast.error('Emergency Contact Name & Mobile are required');
     }
-    if (!formData.aadhaarNo.trim()) return toast.error('Aadhaar Number is required');
-    if (!formData.panNo.trim()) return toast.error('PAN Number is required');
-    if (!formData.bankName.trim() || !formData.accountNumber.trim() || !formData.ifscCode.trim() || !formData.branch.trim()) {
+    if (!formData.aadhaarNo?.trim()) return toast.error('Aadhaar Number is required');
+    if (!formData.panNo?.trim()) return toast.error('PAN Number is required');
+    if (!formData.bankName?.trim() || !formData.accountNumber?.trim() || !formData.ifscCode?.trim() || !formData.branch?.trim()) {
       return toast.error('All Bank Details (Bank Name, Account No, IFSC, Branch) are required');
     }
 
@@ -465,7 +565,13 @@ const EmployeeMaster = () => {
         'updatedAt',
         'reportingToName',
         'hasUserAccount',
-        'reportingTo'
+        'reportingTo',
+        'erpProfileComplete',
+        'missingErpFields',
+        'cmmsProfileComplete',
+        'missingCmmsFields',
+        'cmmsEmployeeId',
+        'cmmsSyncedAt',
       ];
 
       const postData = new FormData();
@@ -600,6 +706,70 @@ const EmployeeMaster = () => {
             </button>
           </div>
 
+          {hasAnyPending && (
+            <div className="mb-4 rounded-[14px] border border-amber-200 bg-amber-50 px-5 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3 shadow-sm">
+              <div className="flex items-start gap-2.5 text-[13px] text-amber-900">
+                <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">Cross-Module Required Fields Pending: </span>
+                  {erpPendingEmployees.length > 0 && (
+                    <span>
+                      <strong>{erpPendingEmployees.length}</strong> employee{erpPendingEmployees.length > 1 ? 's' : ''} synced from CMMS need ERP details.{' '}
+                    </span>
+                  )}
+                  {cmmsPendingEmployees.length > 0 && (
+                    <span>
+                      <strong>{cmmsPendingEmployees.length}</strong> employee{cmmsPendingEmployees.length > 1 ? 's' : ''} need CMMS required details.
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {erpPendingEmployees.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPendingOnly((prev) => (prev === 'erp' ? 'all' : 'erp'));
+                      setCurrentPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-[8px] text-[12px] font-bold border transition-colors ${
+                      showPendingOnly === 'erp'
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
+                    }`}
+                  >
+                    {showPendingOnly === 'erp' ? 'Showing ERP Pending' : `ERP Pending (${erpPendingEmployees.length})`}
+                  </button>
+                )}
+                {cmmsPendingEmployees.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPendingOnly((prev) => (prev === 'cmms' ? 'all' : 'cmms'));
+                      setCurrentPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-[8px] text-[12px] font-bold border transition-colors ${
+                      showPendingOnly === 'cmms'
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
+                    }`}
+                  >
+                    {showPendingOnly === 'cmms' ? 'Showing CMMS Pending' : `CMMS Pending (${cmmsPendingEmployees.length})`}
+                  </button>
+                )}
+                {(erpPendingEmployees[0] || cmmsPendingEmployees[0]) && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(erpPendingEmployees[0] || cmmsPendingEmployees[0], true)}
+                    className="px-3.5 py-1.5 rounded-[8px] text-[12px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors"
+                  >
+                    Complete Next Employee
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Master Table Container */}
           <div className={`master-table-container bg-white shadow-[0_4px_20px_rgba(0,0,0,0.03)] border border-[#E5E7EB] mb-8 rounded-[20px] min-h-[350px] ${activeDropdown ? "!overflow-visible" : "overflow-hidden"}`}>
             
@@ -730,6 +900,13 @@ const EmployeeMaster = () => {
                         STATUS <ChevronsUpDown size={14} className="opacity-70" />
                       </div>
                     </th>
+                    {showProfileCol && (
+                      <th className="border-r border-white/10">
+                        <div className="flex items-center gap-2">
+                          PROFILE
+                        </div>
+                      </th>
+                    )}
                     <th className="text-center w-24">
                       ACTION
                     </th>
@@ -828,6 +1005,22 @@ const EmployeeMaster = () => {
                         className="w-full min-w-[85px] px-2 py-1 text-[12px] bg-white/10 text-white placeholder-white/40 border border-white/20 rounded focus:outline-none focus:bg-white/20 focus:border-white/50 transition-all font-medium"
                       />
                     </th>
+                    {showProfileCol && (
+                      <th className="px-2 py-2 border-r border-white/10">
+                        <select
+                          value={showPendingOnly}
+                          onChange={(e) => {
+                            setShowPendingOnly(e.target.value);
+                            setCurrentPage(1);
+                          }}
+                          className="w-full min-w-[95px] px-2 py-1 text-[12px] bg-[#073318] text-white border border-white/20 rounded focus:outline-none focus:border-white/50 font-medium"
+                        >
+                          <option value="all">All</option>
+                          <option value="erp">ERP Pending</option>
+                          {isCmmsActive && <option value="cmms">CMMS Pending</option>}
+                        </select>
+                      </th>
+                    )}
                     <th className="px-2 py-2 text-center"></th>
                   </tr>
                 </thead>
@@ -835,7 +1028,7 @@ const EmployeeMaster = () => {
                 <tbody className="text-[14px] text-[#111827]">
                   {loading ? (
                     <tr>
-                      <td colSpan="12" className="px-6 py-16 text-center">
+                      <td colSpan={showProfileCol ? 13 : 12} className="px-6 py-16 text-center">
                         <div className="flex flex-col items-center gap-3">
                           <div className="w-8 h-8 border-4 border-[#073318]/10 border-t-[#073318] rounded-full animate-spin"></div>
                           <span className="text-gray-400 font-medium">Loading employees...</span>
@@ -893,6 +1086,42 @@ const EmployeeMaster = () => {
                             {emp.status !== 'INACTIVE' ? 'Active' : 'Inactive'}
                           </div>
                         </td>
+                        {showProfileCol && (
+                          <td className="border-r border-[#F3F4F6]">
+                            {emp.erpProfileComplete === false ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenEdit(emp, true);
+                                }}
+                                title={`Missing ERP fields: ${(emp.missingErpFields || []).join(', ')}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-bold bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition-colors cursor-pointer"
+                              >
+                                <AlertTriangle size={12} />
+                                ERP Pending
+                              </button>
+                            ) : isCmmsActive && emp.cmmsProfileComplete === false ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenEdit(emp, true);
+                                }}
+                                title={`Missing CMMS fields: ${(emp.missingCmmsFields || []).join(', ')}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-bold bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition-colors cursor-pointer"
+                              >
+                                <AlertTriangle size={12} />
+                                CMMS Pending
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-bold bg-emerald-50 text-emerald-700">
+                                <CheckCircle2 size={12} />
+                                Complete
+                              </span>
+                            )}
+                          </td>
+                        )}
                         <td 
                           className={`text-center relative ${activeDropdown === emp.id ? "z-[100]" : ""}`}
                           ref={activeDropdown === emp.id ? dropdownRef : null}
@@ -919,6 +1148,22 @@ const EmployeeMaster = () => {
                                   : "top-0 mt-2"
                               }`}
                             >
+                              {(emp.erpProfileComplete === false || (isCmmsActive && emp.cmmsProfileComplete === false)) && (
+                                <>
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenEdit(emp, true);
+                                      setActiveDropdown(null);
+                                    }}
+                                    className="w-full px-5 py-3 flex items-center gap-3 text-[14px] text-amber-700 hover:bg-amber-50 transition-colors whitespace-nowrap font-bold"
+                                  >
+                                    <AlertTriangle size={18} className="text-amber-600" />
+                                    Complete Pending Fields
+                                  </button>
+                                  <div className="h-[1px] bg-[#F3F4F6] mx-2 my-1" />
+                                </>
+                              )}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1068,6 +1313,34 @@ const EmployeeMaster = () => {
             </div>
 
             <div className="p-6 md:p-8">
+              {selectedEmp &&
+                (selectedEmp.erpProfileComplete === false ||
+                  (isCmmsActive && selectedEmp.cmmsProfileComplete === false)) && (
+                  <div className="mb-6 p-4 rounded-[12px] border border-amber-300 bg-amber-50 flex items-start gap-3">
+                    <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                    <div className="text-[13px] text-amber-900 space-y-1">
+                      <p className="font-bold">Complete Required Employee Fields</p>
+                      {selectedEmp.erpProfileComplete === false &&
+                        Array.isArray(selectedEmp.missingErpFields) &&
+                        selectedEmp.missingErpFields.length > 0 && (
+                          <p>
+                            <span className="font-semibold">Missing ERP fields: </span>
+                            {selectedEmp.missingErpFields.join(', ')}
+                          </p>
+                        )}
+                      {isCmmsActive &&
+                        selectedEmp.cmmsProfileComplete === false &&
+                        Array.isArray(selectedEmp.missingCmmsFields) &&
+                        selectedEmp.missingCmmsFields.length > 0 && (
+                          <p>
+                            <span className="font-semibold">Missing CMMS fields: </span>
+                            {selectedEmp.missingCmmsFields.join(', ')}
+                          </p>
+                        )}
+                    </div>
+                  </div>
+                )}
+
               <form onSubmit={handleSaveEmployee} className="flex flex-col gap-8">
                 {/* Section A */}
                 <div className="flex flex-col gap-4">
@@ -1103,7 +1376,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter complete physical address"
                         value={formData.address}
                         onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('address')} rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
 
@@ -1118,7 +1391,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter 10-digit mobile number"
                         value={formData.mobileNo}
                         onChange={(e) => setFormData({ ...formData, mobileNo: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('mobileNo')} rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
 
@@ -1153,21 +1426,27 @@ const EmployeeMaster = () => {
                         placeholder="Enter personal email address"
                         value={formData.personalEmail}
                         onChange={(e) => setFormData({ ...formData, personalEmail: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('personalEmail')} rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
 
                     <div className="flex flex-col gap-1.5">
                       <label className="text-[13px] font-semibold text-[#4B5563]">
-                        Company Email <span className="text-gray-400 font-normal ml-1">(Optional)</span>
+                        Company Email{' '}
+                        {isCmmsActive ? (
+                          <span className="text-red-500">*</span>
+                        ) : (
+                          <span className="text-gray-400 font-normal ml-1">(Optional)</span>
+                        )}
                       </label>
                       <input
                         type="email"
+                        required={isCmmsActive}
                         disabled={viewMode === 'VIEW'}
                         placeholder="e.g. employee@company.com"
                         value={formData.companyEmail}
                         onChange={(e) => setFormData({ ...formData, companyEmail: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('companyEmail')} rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
 
@@ -1210,7 +1489,7 @@ const EmployeeMaster = () => {
                         disabled={viewMode === 'VIEW'}
                         value={formData.dob}
                         onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('dob')} rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
 
@@ -1282,7 +1561,12 @@ const EmployeeMaster = () => {
 
                     <div className="flex flex-col gap-1.5">
                       <label className="text-[13px] font-semibold text-[#4B5563]">
-                        Reporting To <span className="text-red-500">*</span>
+                        Reporting To{' '}
+                        {isCmmsActive ? (
+                          <span className="text-gray-400 font-normal ml-1">(Optional)</span>
+                        ) : (
+                          <span className="text-red-500">*</span>
+                        )}
                       </label>
                       <select
                         disabled={viewMode === 'VIEW'}
@@ -1314,7 +1598,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter whole number monthly salary"
                         value={formData.salaryAmount}
                         onChange={(e) => setFormData({ ...formData, salaryAmount: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-mono font-bold text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('salaryAmount')} rounded-[10px] text-[14px] font-mono font-bold text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
 
@@ -1355,7 +1639,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter contact person name"
                         value={formData.emergencyName}
                         onChange={(e) => setFormData({ ...formData, emergencyName: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('emergencyName')} rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
 
@@ -1370,7 +1654,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter emergency mobile number"
                         value={formData.emergencyMobile}
                         onChange={(e) => setFormData({ ...formData, emergencyMobile: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('emergencyMobile')} rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
                   </div>
@@ -1395,7 +1679,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter 12-digit Aadhaar Number"
                         value={formData.aadhaarNo}
                         onChange={(e) => setFormData({ ...formData, aadhaarNo: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-mono outline-none focus:border-[#073318] shadow-sm"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('aadhaarNo')} rounded-[10px] text-[14px] font-mono outline-none focus:border-[#073318] shadow-sm`}
                       />
 
                       <div className="flex items-center gap-2 pt-1">
@@ -1453,7 +1737,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter 10-digit PAN Number"
                         value={formData.panNo}
                         onChange={(e) => setFormData({ ...formData, panNo: e.target.value.toUpperCase() })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-mono outline-none focus:border-[#073318] shadow-sm uppercase"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('panNo')} rounded-[10px] text-[14px] font-mono outline-none focus:border-[#073318] shadow-sm uppercase`}
                       />
 
                       <div className="flex items-center gap-2 pt-1">
@@ -1633,7 +1917,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter bank name"
                         value={formData.bankName}
                         onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('bankName')} rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
 
@@ -1648,7 +1932,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter bank account number"
                         value={formData.accountNumber}
                         onChange={(e) => setFormData({ ...formData, accountNumber: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-mono font-bold text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('accountNumber')} rounded-[10px] text-[14px] font-mono font-bold text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
 
@@ -1663,7 +1947,7 @@ const EmployeeMaster = () => {
                         placeholder="e.g. HDFC0001234"
                         value={formData.ifscCode}
                         onChange={(e) => setFormData({ ...formData, ifscCode: e.target.value.toUpperCase() })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-mono font-bold text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50 uppercase"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('ifscCode')} rounded-[10px] text-[14px] font-mono font-bold text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50 uppercase`}
                       />
                     </div>
 
@@ -1678,7 +1962,7 @@ const EmployeeMaster = () => {
                         placeholder="Enter bank branch name"
                         value={formData.branch}
                         onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
-                        className="w-full h-[42px] px-4 bg-white border border-[#E5E7EB] rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50"
+                        className={`w-full h-[42px] px-4 bg-white border ${pendingBorderCls('branch')} rounded-[10px] text-[14px] font-medium text-[#111827] outline-none focus:border-[#073318] transition-all placeholder:text-gray-400 shadow-sm disabled:bg-gray-50`}
                       />
                     </div>
                   </div>

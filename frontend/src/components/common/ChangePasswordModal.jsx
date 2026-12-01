@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import logo from '../../assets/images/ERP_Logo2.png';
+import logo from '../../assets/images/4MLogo.png';
 
 const ChangePasswordModal = ({ isOpen, onClose, onSuccess }) => {
     const { t } = useTranslation(['auth', 'common']);
@@ -78,7 +78,7 @@ const ChangePasswordModal = ({ isOpen, onClose, onSuccess }) => {
             >
                 {/* Header Section */}
                 <div className="flex flex-col mb-8 mt-2">
-                    <img src={logo} alt="Logo" className="h-6 w-auto object-contain self-start mb-6" />
+                    <img src={logo} alt="4M Logo" className="h-8 w-auto object-contain self-start mb-6" />
                     <h2 className="text-[26px] font-bold text-gray-900 tracking-tight leading-tight">{t('change_pwd_title')}</h2>
                     <p className="text-[15px] text-gray-500 mt-2 font-medium">{t('change_pwd_desc')}</p>
                 </div>

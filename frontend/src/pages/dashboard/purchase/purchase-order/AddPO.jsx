@@ -163,6 +163,68 @@ const AddPO = () => {
                 const fetchedSuppliers = response.data || [];
                 setSuppliers(fetchedSuppliers);
 
+                // Prefill from CMMS Work Order or InventoryHub URL parameters (?workOrderId=&supplierId=&productCode=...)
+                const prefillParams = new URLSearchParams(window.location.search);
+                const prefillWoId = prefillParams.get('workOrderId');
+                const prefillSupplierId = prefillParams.get('supplierId');
+                const prefillProductCode = prefillParams.get('productCode');
+                const prefillProductName = prefillParams.get('productName');
+                if (!isEditMode && (prefillWoId || prefillSupplierId || prefillProductCode || prefillProductName)) {
+                    const matchedSup = prefillSupplierId
+                        ? fetchedSuppliers.find((s) => String(s.id) === String(prefillSupplierId))
+                        : null;
+                    if (matchedSup) {
+                        setFormData((prev) => ({
+                            ...prev,
+                            supplier_id: matchedSup.id,
+                            supplier_name: matchedSup.accountName || '',
+                            address: matchedSup.addressLine1 || matchedSup.address || '',
+                            credit_days: matchedSup.supplierCreditDays ?? matchedSup.creditDays ?? '',
+                            gst_number: matchedSup.gstNo || '',
+                        }));
+                        setSupplierSearch(matchedSup.accountName || '');
+                    }
+                    if (prefillProductCode || prefillProductName) {
+                        try {
+                            const prodRes = await productService.getProducts({
+                                search: prefillProductCode || prefillProductName,
+                                limit: 20,
+                            });
+                            const prodList = prodRes?.products || prodRes?.data || [];
+                            const matchedProd =
+                                prodList.find((p) => p.product_code === prefillProductCode) || prodList[0];
+                            if (matchedProd) {
+                                const qty = Number(prefillParams.get('qty') || 1);
+                                const rate = Number(prefillParams.get('rate') ?? matchedProd.purchaseRate ?? 0);
+                                const tax = Number(prefillParams.get('tax') ?? matchedProd.tax_rate ?? 0);
+                                const befTax = qty * rate;
+                                const taxAmt = (befTax * tax) / 100;
+                                setItems([
+                                    {
+                                        id: Date.now(),
+                                        product_id: matchedProd.id,
+                                        product_code: matchedProd.product_code,
+                                        product_name: matchedProd.product_name,
+                                        quantity: qty,
+                                        rate,
+                                        uom: matchedProd.uom?.gst_uom || matchedProd.uom?.unit_name || prefillParams.get('uom') || 'NOS',
+                                        discount_amount: 0,
+                                        discount_percent: 0,
+                                        hsn: matchedProd.hsn_code || '',
+                                        tax_percent: tax,
+                                        before_tax: befTax.toFixed(2),
+                                        tax_amount: taxAmt.toFixed(2),
+                                        total_amount: (befTax + taxAmt).toFixed(2),
+                                        description: prefillWoId ? `CMMS Work Order #${prefillWoId}` : (matchedProd.description || ''),
+                                    },
+                                ]);
+                            }
+                        } catch {
+                            // keep default empty row if lookup fails
+                        }
+                    }
+                }
+
                 // Fetch Master Dropdowns
                 let activeDeptsList = [];
                 let activeEmpsList = [];
@@ -922,6 +984,20 @@ const AddPO = () => {
                 navigate(ROUTES.PURCHASE_ORDER);
             } else {
                 const response = await purchaseOrderService.createPurchaseOrder(poPayload);
+                const linkedWoId = new URLSearchParams(window.location.search).get('workOrderId');
+                if (linkedWoId && response?.id) {
+                    try {
+                        const { integrationService } = await import('../../../../services/integrationService');
+                        await integrationService.upsertLink({
+                            entityType: 'WORK_ORDER_PO',
+                            erpEntityId: Number(response.id),
+                            cmmsEntityId: Number(linkedWoId),
+                            externalCode: response.poNumber,
+                        });
+                    } catch {
+                        // keep non-fatal so PO creation still succeeds
+                    }
+                }
                 toast.success(`Purchase Order ${response.poNumber} saved successfully`);
                 sessionStorage.removeItem('add_po_draft');
                 navigate(ROUTES.PURCHASE_ORDER);

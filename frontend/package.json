@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "node --test test/integration.phase3.test.mjs && node --test test/saas.phase2.test.mjs && node --test test/saas.phase4.test.mjs && node --test test/saas.phase5.test.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },

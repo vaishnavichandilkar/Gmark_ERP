@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import AuthLayout from '../../layout/auth/AuthLayout';
 import Button from '../../components/common/Button';
-import logo from '../../assets/images/ERP_Logo2.png';
+import logo from '../../assets/images/4MLogo.png';
 
 const LanguageSelection = () => {
     const { t, i18n } = useTranslation('auth');
@@ -34,8 +34,8 @@ const LanguageSelection = () => {
             <div className="flex flex-col items-start w-full">
                 <img
                     src={logo}
-                    alt="ERP Logo"
-                    className="h-10 mb-8"
+                    alt="4M Logo"
+                    className="h-12 w-auto object-contain mb-8"
                     onError={(e) => { e.target.style.display = 'none' }}
                 />
 

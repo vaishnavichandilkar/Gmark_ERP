@@ -127,6 +127,20 @@ export const MODULES_HIERARCHY_SEED: ModuleSeedNode[] = [
     moduleKey: 'WORK_ORDERS',
     moduleName: 'Work Orders',
     displayOrder: 80,
+    children: [
+      { moduleKey: 'WORK_ORDERS_MANAGE', moduleName: 'Work Orders Management', displayOrder: 81 },
+      { moduleKey: 'WORK_ORDERS_APPROVE', moduleName: 'Work Order Approval', displayOrder: 82 },
+      { moduleKey: 'WORK_ORDERS_REPORT', moduleName: 'Work Order Reports', displayOrder: 83 },
+    ],
+  },
+  {
+    moduleKey: 'SCADA_IOT',
+    moduleName: 'IoT & SCADA Monitoring',
+    displayOrder: 85,
+    children: [
+      { moduleKey: 'SCADA_DEVICES', moduleName: 'IoT Devices & Telemetry', displayOrder: 86 },
+      { moduleKey: 'SCADA_ALERTS', moduleName: 'IoT Alerts & Escalation', displayOrder: 87 },
+    ],
   },
   {
     moduleKey: 'FINANCE',

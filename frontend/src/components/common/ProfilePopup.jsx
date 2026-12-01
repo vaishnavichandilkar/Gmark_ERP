@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { User } from 'lucide-react';
+import { Sliders, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getImageUrl } from '../../utils/url';
-const ProfilePopup = ({ isOpen, activeTrigger, onClose, user, onMyProfile, onLogout }) => {
+const ProfilePopup = ({ isOpen, activeTrigger, onClose, user, onMyProfile, onPreferences, onLogout }) => {
     const { t } = useTranslation(['dashboard', 'common']);
     const [isVisible, setIsVisible] = useState(false);
     const popupRef = useRef(null);
@@ -106,6 +106,18 @@ const ProfilePopup = ({ isOpen, activeTrigger, onClose, user, onMyProfile, onLog
                             <User className="w-[18px] h-[18px] text-gray-400 group-hover:text-[#166534] transition-colors" />
                             <span className="ml-3 text-[14px] font-medium">{t('my_profile')}</span>
                         </button>
+                        {onPreferences && (
+                            <button
+                                onClick={() => {
+                                    onClose();
+                                    onPreferences();
+                                }}
+                                className="flex items-center px-5 py-3 hover:bg-gray-50 text-gray-700 hover:text-[#166534] transition-colors group"
+                            >
+                                <Sliders className="w-[18px] h-[18px] text-gray-400 group-hover:text-[#166534] transition-colors" />
+                                <span className="ml-3 text-[14px] font-medium">System Preferences</span>
+                            </button>
+                        )}
                     </div>
 
                     {/* Footer CTA */}

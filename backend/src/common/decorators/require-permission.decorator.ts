@@ -7,7 +7,9 @@ export type PermissionActionFlag =
   | 'can_view'
   | 'can_print'
   | 'can_import'
-  | 'can_export';
+  | 'can_export'
+  | 'can_approve'
+  | 'can_report';
 
 export interface RequiredPermissionMetadata {
   moduleKey: string;

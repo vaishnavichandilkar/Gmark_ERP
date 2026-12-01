@@ -7,12 +7,14 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { OtpModule } from '../otp/otp.module';
+import { IntegrationModule } from '../integration/integration.module';
 
 @Module({
     imports: [
         PassportModule,
         ConfigModule,
         OtpModule, // Import OtpModule
+        IntegrationModule,
         JwtModule.registerAsync({
             imports: [ConfigModule],
             useFactory: async (configService: ConfigService) => ({

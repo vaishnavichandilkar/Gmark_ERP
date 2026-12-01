@@ -137,5 +137,22 @@
     "edit_so": "Edit SO",
     "saving": "Saving...",
     "add_grn": "Add GRN",
-    "edit_grn": "Edit GRN"
+    "edit_grn": "Edit GRN",
+    "inventory": "Inventory",
+    "maintenance": "Maintenance",
+    "iot_scada": "IoT & SCADA",
+    "notifications": "Notifications",
+    "erp_core": "ERP Core",
+    "spares": "Spares & Stock",
+    "schedules": "PM Schedules",
+    "work_orders": "Work Orders",
+    "cmms_portal": "CMMS Portal",
+    "offline": "Offline",
+    "online": "Online",
+    "retry": "Retry",
+    "open_portal": "Open Full Portal",
+    "raise_wo": "Raise Work Order",
+    "link_record": "Link Record",
+    "linked": "Linked",
+    "not_linked": "Not Linked"
 }

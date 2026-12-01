@@ -10,6 +10,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "test": "ts-node --transpile-only test/integration.phase2.test.ts && ts-node --transpile-only test/integration.phase4.test.ts && ts-node --transpile-only test/saas.phase2.test.ts && ts-node --transpile-only test/saas.phase3.test.ts && ts-node --transpile-only test/saas.phase4.test.ts && ts-node --transpile-only test/saas.phase5.test.ts && ts-node --transpile-only test/saas.phase6-matrix.test.ts",
     "seed:hsn": "ts-node src/prisma/seed-hsn.ts",
     "seed:pincodes": "ts-node src/prisma/seed-pincodes.ts",
     "seed:modules": "ts-node src/prisma/seed-modules.ts",

@@ -1,4 +1,4 @@
-﻿{
+{
     "on": "चालू",
     "off": "बंद",
     "welcome": "स्वागत है",
@@ -58,5 +58,28 @@
     "saving_btn": "सुरक्षित किया जा रहा है...",
     "valid_email_error": "कृपया एक मान्य ईमेल पता दर्ज करें",
     "upload_image_error": "छवि अपलोड करने में विफल",
-    "update_profile_error": "प्रोफ़ाइल अपडेट करने में विफल"
+    "update_profile_error": "प्रोफ़ाइल अपडेट करने में विफल",
+    "unified_title": "एकीकृत ERP, CMMS और IoT डैशबोर्ड",
+    "unified_subtitle": "रीयल-टाइम वाणिज्यिक ERP, इन्वेंटरी, रखरखाव और औद्योगिक IoT स्थिति।",
+    "sales_purchase_summary": "बिक्री और खरीद सारांश",
+    "stock_alerts": "स्टॉक और कम-स्टॉक अलर्ट",
+    "asset_machine_status": "संपत्ति और मशीन स्थिति",
+    "work_orders_overview": "खुले और अतिदेय वर्क ऑर्डर",
+    "preventive_schedules": "निवारक रखरखाव शेड्यूल",
+    "iot_alerts_devices": "IoT अलर्ट और कनेक्टेड डिवाइस",
+    "maintenance_expenses": "रखरखाव खर्च और निर्गम",
+    "pending_approvals": "लंबित अनुमोदन",
+    "sales_orders": "बिक्री चालान",
+    "purchase_orders": "खरीद ऑर्डर",
+    "open_work_orders": "खुले वर्क ऑर्डर",
+    "overdue_work_orders": "अतिदेय वर्क ऑर्डर",
+    "low_stock_items": "कम स्टॉक वाले स्पेयर पार्ट्स",
+    "online_devices": "ऑनलाइन IoT डिवाइस",
+    "active_alerts": "सक्रिय IoT अलर्ट",
+    "total_assets": "कुल संपत्तियां",
+    "cmms_machines": "CMMS मशीनें",
+    "open_cmms_portal": "CMMS / SCADA खोलें",
+    "no_pending_approvals": "अभी कोई लंबित अनुमोदन नहीं है।",
+    "service_status": "सेवाएं",
+    "view_all": "सभी देखें"
 }

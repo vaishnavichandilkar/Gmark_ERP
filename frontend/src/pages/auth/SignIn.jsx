@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../layout/auth/AuthLayout';
-import Input from '../../components/common/Input';
-import Button from '../../components/common/Button';
-
-import logo from '../../assets/images/ERP_Logo2.png';
+import logo from '../../assets/images/4MLogo.png';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { loginWithPasswordApi } from '../../services/authService';
+import { launchEntitledProductApi, saasLoginApi } from '../../services/saasWorkspaceService';
 import { handleLoginSuccess } from '../../utils/authUtils';
 import { useTranslation } from 'react-i18next';
+import { ROUTES } from '../../constants/routes';
 
 const CustomInput = ({ label, type = 'text', value, onChange, onBlur, placeholder, name, className = '', suffix, error, optional, onKeyDown, ...rest }) => {
     const { t } = useTranslation(['auth', 'common']);
@@ -56,35 +55,81 @@ const SignIn = () => {
     const [error, setError] = useState('');
     const navigate = useNavigate();
 
-    const handlePasswordLogin = async () => {
-        if (!identifier.trim()) {
-            setError('Please enter your username, email, or mobile number');
+    const tryDirectSaasLaunch = async (email, pwd) => {
+        const saasData = await saasLoginApi({ email, password: pwd });
+        const orgs = Array.isArray(saasData?.organizations) ? saasData.organizations : [];
+        const activeOrgId = saasData?.activeOrganizationId || orgs[0]?.organizationId;
+        if (!activeOrgId) {
+            throw new Error('No active workspace found for this account.');
+        }
+
+        const activeOrg = orgs.find((o) => o.organizationId === activeOrgId) || orgs[0];
+        const ents = Array.isArray(activeOrg?.entitlements) ? activeOrg.entitlements : [];
+        const hasErp = ents.some((e) => e.productCode === 'ERP' && e.isEnabled);
+        const hasCmms = ents.some((e) => e.productCode === 'CMMS' && e.isEnabled);
+        const targetProduct = hasErp ? 'ERP' : hasCmms ? 'CMMS' : 'IOT_SCADA';
+
+        const launched = await launchEntitledProductApi({
+            organizationId: activeOrgId,
+            targetProduct,
+        });
+        if (launched?.mode === 'internal' && launched?.route) {
+            localStorage.setItem('languageConfirmed', 'true');
+            navigate(launched.route, { replace: true });
             return;
         }
-        if (!password) {
-            setError('Please enter your password');
+        if (launched?.url) {
+            window.location.assign(launched.url);
+            return;
+        }
+        throw new Error('Unable to open workspace.');
+    };
+
+    const handlePasswordLogin = async () => {
+        const cleanIdentifier = identifier.trim();
+        if (!cleanIdentifier || !password) {
+            setError(t('password_login_required'));
             return;
         }
 
         setIsLoading(true);
         setError('');
         try {
-            const response = await loginWithPasswordApi(identifier.trim(), password);
+            const response = await loginWithPasswordApi(cleanIdentifier, password);
+            if (cleanIdentifier.includes('@')) {
+                await saasLoginApi({ email: cleanIdentifier, password }).catch(() => null);
+            }
             await handleLoginSuccess(response, navigate);
         } catch (err) {
+            if (!err.response) {
+                setError('Cannot connect to backend server. Please verify the backend is running on the configured port.');
+                return;
+            }
+            if (err.response.status === 401 && cleanIdentifier.includes('@')) {
+                try {
+                    await tryDirectSaasLaunch(cleanIdentifier, password);
+                    return;
+                } catch (saasErr) {
+                    const saasMsg = saasErr?.response?.data?.message || saasErr?.message;
+                    setError(Array.isArray(saasMsg) ? saasMsg[0] : saasMsg || t('invalid_credentials'));
+                    return;
+                }
+            }
+            if (err.response.status === 404) {
+                setError('Password login endpoint was not found on the server listening on port 3001.');
+                return;
+            }
             let backendMessage = err.response?.data?.message;
             if (Array.isArray(backendMessage)) {
                 backendMessage = backendMessage[0];
             }
 
             if (backendMessage === 'Invalid credentials') {
-                setError('Invalid username or password. Please check your credentials and try again.');
+                setError(t('invalid_credentials'));
             } else if (backendMessage === 'Password not set for this account.') {
                 setError('Password is not set for this account. Please contact your administrator.');
-            } else if (!err.response) {
-                setError('Cannot connect to backend server. Please verify the backend is running on the configured port.');
             } else {
-                setError(backendMessage || 'Invalid username or password.');
+                setError(backendMessage || t('invalid_credentials'));
             }
         } finally {
             setIsLoading(false);
@@ -104,7 +149,7 @@ const SignIn = () => {
         <AuthLayout hideLeftPanel={true}>
             <div className="relative text-left w-full box-border flex flex-col pt-0">
                 <button
-                    onClick={() => navigate(-1)}
+                    onClick={() => navigate(ROUTES.LANDING)}
                     className="p-2 -ml-2 mb-4 text-gray-900 rounded-full hover:bg-gray-100 transition-colors cursor-pointer border-none bg-transparent flex items-center justify-center self-start focus:outline-none"
                 >
                     <ArrowLeft size={20} />
@@ -112,8 +157,8 @@ const SignIn = () => {
 
                 <img
                     src={logo}
-                    alt="WeighPro Logo"
-                    className="h-18 w-auto mb-2 md:mb-4 block object-contain self-start"
+                    alt="4M Logo"
+                    className="h-12 md:h-14 w-auto mb-3 md:mb-4 block object-contain self-start"
                     onError={(e) => { e.target.style.display = 'none' }}
                 />
                 <h2 className="text-[30px] font-['Geist_Sans'] font-bold mb-1 leading-tight text-gray-900">
@@ -121,20 +166,20 @@ const SignIn = () => {
                     {t('user_suffix')}
                 </h2>
                 <p className="text-[14px] font-['Plus_Jakarta_Sans'] font-medium mb-6 text-gray-500">
-                    Log in with your Username / Email / Phone & Password.
+                    {t('signin_password_desc')}
                 </p>
 
                 {error && (
                     <div className="p-3.5 mb-4 rounded-[8px] bg-red-50 border border-red-200 text-red-700 text-[14px] font-medium font-['Plus_Jakarta_Sans'] flex items-center gap-2 animate-in fade-in duration-300">
-                        <span className="shrink-0 font-bold text-red-600">⚠️</span>
+                        <span className="shrink-0 font-bold text-red-600">!</span>
                         <span>{error}</span>
                     </div>
                 )}
 
                 <div className="flex flex-col gap-4 w-full">
                     <CustomInput
-                        label="Username / Email / Phone"
-                        placeholder="Enter username, email, or phone"
+                        label={t('email_or_username')}
+                        placeholder={t('enter_email_or_username')}
                         name="identifier"
                         autoComplete="username"
                         value={identifier}
@@ -146,8 +191,8 @@ const SignIn = () => {
                         error={!!error}
                     />
                     <CustomInput
-                        label="Password"
-                        placeholder="Enter your password"
+                        label={t('password_label')}
+                        placeholder={t('enter_password')}
                         name="password"
                         type={showPassword ? 'text' : 'password'}
                         autoComplete="current-password"
@@ -189,8 +234,15 @@ const SignIn = () => {
                         onClick={handlePasswordLogin}
                         className="w-full text-center items-center justify-center h-[56px] bg-[#0F3D2E] text-white text-[16px] font-['Plus_Jakarta_Sans'] font-medium rounded-[8px] hover:bg-[#0a291f] disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     >
-                        {isLoading ? 'Signing in...' : 'Sign In'}
+                        {isLoading ? t('signing_in') : t('sign_in_password_btn')}
                     </button>
+
+                    <div className="text-center text-[13px] font-['Plus_Jakarta_Sans'] text-gray-500 mt-1">
+                        Don&apos;t have an account?{' '}
+                        <Link to={ROUTES.SIGNUP} className="font-semibold text-[#0F3D2E] hover:underline">
+                            Sign Up
+                        </Link>
+                    </div>
                 </div>
             </div>
         </AuthLayout>

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import AuthLayout from '../../layout/auth/AuthLayout';
 import { Upload, FileText, Trash2, ChevronDown, CloudUpload, ArrowLeft, Search } from 'lucide-react';
-import logo from '../../assets/images/ERP_Logo2.png';
+import logo from '../../assets/images/4MLogo.png';
 import { useTranslation } from 'react-i18next';
 import { getImageUrl } from '../../utils/url';
 import { getRoleHomePath } from '../../utils/user';
@@ -810,8 +810,8 @@ const SignUp = () => {
                     <div className="flex justify-between items-center mb-6 w-full -mt-2">
                         <img
                             src={logo}
-                            alt="WeighPro Logo"
-                            className="h-18 block"
+                            alt="4M Logo"
+                            className="h-12 md:h-14 w-auto object-contain block"
                             onError={(e) => { e.target.style.display = 'none' }}
                         />
                         <div className="bg-[#F3F4F6] text-[#374151] px-[12px] py-[6px] rounded-full text-[12px] font-medium">
@@ -956,7 +956,7 @@ const SignUp = () => {
                         {step === 2 && (
                             <div className="w-full sm:-mt-6">
                                 <div className="flex justify-between items-center mb-5 w-full">
-                                    <img src={logo} alt="WeighPro Logo" className="h-18" onError={(e) => { e.target.style.display = 'none' }} />
+                                    <img src={logo} alt="4M Logo" className="h-12 md:h-14 w-auto object-contain" onError={(e) => { e.target.style.display = 'none' }} />
                                     <div className="bg-[#F3F4F6] text-[#374151] px-[12px] py-[6px] rounded-full text-[12px] font-medium">
                                         {t('auth:step_label')} 0{step + 1}/04
                                     </div>
@@ -1193,7 +1193,7 @@ const SignUp = () => {
                         {step === 3 && (
                             <>
                                 <div className="flex justify-between items-center mb-8 w-full relative">
-                                    <img src={logo} alt="WeighPro Logo" className="h-18" onError={(e) => { e.target.style.display = 'none' }} />
+                                    <img src={logo} alt="4M Logo" className="h-12 md:h-14 w-auto object-contain" onError={(e) => { e.target.style.display = 'none' }} />
                                     <div className="bg-[#F3F4F6] text-[#374151] px-[12px] py-[6px] rounded-full text-[12px] font-medium">
                                         {t('auth:step_label')} 0{step + 1}/04
                                     </div>

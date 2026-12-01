@@ -23,7 +23,9 @@ dist-ssr
 *.sln
 *.sw?
 backend/dist
+backend/.env
 frontend/.env
-backend/dist
-frontend/.env
+.env
+.env.local
+.env.*.local
 backend/src/prisma/migrations

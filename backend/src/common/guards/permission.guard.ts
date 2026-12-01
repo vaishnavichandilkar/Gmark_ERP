@@ -13,6 +13,7 @@ import {
 } from '../decorators/require-permission.decorator';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
+import { SaasEntitlementEnforcementService } from '../../modules/saas/saas-entitlement.enforcement';
 
 export interface GranularActionSet {
   can_add: boolean;
@@ -50,6 +51,8 @@ const LEGACY_ACTION_MAP: Record<string, PermissionActionFlag> = {
   print: 'can_print',
   import: 'can_import',
   export: 'can_export',
+  approve: 'can_approve',
+  report: 'can_report',
 };
 
 const LEGACY_JSON_ACTION_MAP: Record<PermissionActionFlag, string[]> = {
@@ -60,6 +63,8 @@ const LEGACY_JSON_ACTION_MAP: Record<PermissionActionFlag, string[]> = {
   can_print: ['canPrint', 'canView'],
   can_import: ['canImport', 'canCreate'],
   can_export: ['canExport', 'canView'],
+  can_approve: ['canApprove', 'canEdit', 'canUpdate'],
+  can_report: ['canExport', 'canPrint', 'canView'],
 };
 
 @Injectable()
@@ -68,7 +73,8 @@ export class PermissionsGuard implements CanActivate {
     private reflector: Reflector,
     @Optional() private prisma?: PrismaService,
     @Optional() private redisService?: RedisService,
-  ) {}
+    @Optional() private saasEntitlement?: SaasEntitlementEnforcementService,
+  ) { }
 
   static invalidateEmployeeCache(employeeId: number): void {
     permissionMemoryCache.delete(employeeId);
@@ -99,6 +105,15 @@ export class PermissionsGuard implements CanActivate {
         ? { moduleKey: metadata, legacyKey: metadata }
         : metadata;
 
+    // Enforce tenant product subscription entitlements BEFORE admin/seller bypass
+    if (this.saasEntitlement) {
+      await this.saasEntitlement.assertUserEntitledForModuleOrPath({
+        user,
+        moduleKey: normalizedMeta.moduleKey,
+        urlPath: request?.originalUrl || request?.url,
+      });
+    }
+
     const rawRole = (user.rawRole || user.role || '').toUpperCase();
     const role = (user.role || '').toUpperCase();
 
@@ -116,16 +131,37 @@ export class PermissionsGuard implements CanActivate {
 
     // Resolve Employee ID linked to logged-in user
     let employeeId: number | null = user.employeeId ? Number(user.employeeId) : null;
-    if (!employeeId && this.prisma && user.username) {
+    if (!employeeId && this.prisma) {
       const tenantId = Number(user.effectiveAdminId ?? user.userId ?? user.id);
       if (tenantId) {
-        const emp = await this.prisma.employeeMaster.findFirst({
-          where: {
-            employeeCode: user.username,
-            userId: tenantId,
-          },
-          select: { id: true, status: true },
-        });
+        let emp = user.username
+          ? await this.prisma.employeeMaster.findFirst({
+              where: {
+                employeeCode: user.username,
+                userId: tenantId,
+              },
+              select: { id: true, status: true },
+            })
+          : null;
+        if (!emp && (user.actualUserId || user.email)) {
+          const orClauses: any[] = [];
+          if (user.actualUserId) {
+            orClauses.push({ accessProfile: { linkedUserId: Number(user.actualUserId) } });
+          }
+          if (user.email) {
+            orClauses.push({ companyEmail: { equals: String(user.email), mode: 'insensitive' } });
+            orClauses.push({ personalEmail: { equals: String(user.email), mode: 'insensitive' } });
+          }
+          if (orClauses.length > 0) {
+            emp = await this.prisma.employeeMaster.findFirst({
+              where: {
+                userId: tenantId,
+                OR: orClauses,
+              },
+              select: { id: true, status: true },
+            });
+          }
+        }
         if (emp) {
           if (emp.status === 'INACTIVE') {
             throw new ForbiddenException('Employee record is inactive.');
@@ -150,7 +186,34 @@ export class PermissionsGuard implements CanActivate {
       const checkTargets = this.resolveTargetChecks(normalizedMeta);
       for (const target of checkTargets) {
         const modPerms = cachedAccess.permissions[target.moduleKey];
-        if (modPerms && modPerms[target.action] === true) {
+        if (target.action === 'can_approve') {
+          const approveMod = cachedAccess.permissions['WORK_ORDERS_APPROVE'];
+          if (
+            approveMod?.can_edit ||
+            approveMod?.can_add ||
+            approveMod?.can_view ||
+            modPerms?.can_edit
+          ) {
+            return true;
+          }
+          continue;
+        }
+        if (target.action === 'can_report') {
+          const reportMod = cachedAccess.permissions['WORK_ORDERS_REPORT'];
+          if (
+            reportMod?.can_view ||
+            reportMod?.can_export ||
+            reportMod?.can_print ||
+            modPerms?.can_export ||
+            modPerms?.can_print ||
+            modPerms?.can_view
+          ) {
+            return true;
+          }
+          continue;
+        }
+        if (!modPerms) continue;
+        if (modPerms[target.action] === true) {
           return true;
         }
       }
@@ -265,6 +328,18 @@ export class PermissionsGuard implements CanActivate {
     meta: RequiredPermissionMetadata,
   ): Array<{ moduleKey: string; action: PermissionActionFlag }> {
     if (meta.action) {
+      if (meta.moduleKey.startsWith('WORK_ORDERS_')) {
+        return [
+          { moduleKey: meta.moduleKey, action: meta.action },
+          { moduleKey: 'WORK_ORDERS', action: meta.action },
+        ];
+      }
+      if (meta.moduleKey.startsWith('SCADA_')) {
+        return [
+          { moduleKey: meta.moduleKey, action: meta.action },
+          { moduleKey: 'SCADA_IOT', action: meta.action },
+        ];
+      }
       return [{ moduleKey: meta.moduleKey, action: meta.action }];
     }
 
@@ -295,6 +370,12 @@ export class PermissionsGuard implements CanActivate {
     }
     if (raw.startsWith('SETTINGS_')) {
       return [{ moduleKey: 'SETTINGS', action }];
+    }
+    if (raw.startsWith('WORK_ORDERS_')) {
+      return [{ moduleKey: raw, action }, { moduleKey: 'WORK_ORDERS', action }];
+    }
+    if (raw.startsWith('SCADA_')) {
+      return [{ moduleKey: raw, action }, { moduleKey: 'SCADA_IOT', action }];
     }
 
     return [{ moduleKey: raw, action }];

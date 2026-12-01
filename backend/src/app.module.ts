@@ -23,6 +23,8 @@ import { RedisModule } from './infrastructure/redis/redis.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
 import { UserManagementModule } from './modules/user-management/user-management.module';
 import { AccessControlModule } from './modules/access-control/access-control.module';
+import { IntegrationModule } from './modules/integration/integration.module';
+import { SaasModule } from './modules/saas/saas.module';
 import { AppController } from './app.controller';
 import { ImportValidationModule } from './common/services/import-validation.module';
 
@@ -51,6 +53,8 @@ import { ImportValidationModule } from './common/services/import-validation.modu
         ReportsModule,
         FinanceModule,
         LedgerModule,
+        IntegrationModule,
+        SaasModule,
     ],
     controllers: [AppController],
     providers: [],

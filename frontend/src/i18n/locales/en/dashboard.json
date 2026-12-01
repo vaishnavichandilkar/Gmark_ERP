@@ -1,4 +1,4 @@
-﻿{
+{
     "on": "On",
     "off": "Off",
     "welcome": "Welcome",
@@ -58,5 +58,28 @@
     "saving_btn": "Saving...",
     "valid_email_error": "Please enter a valid email address",
     "upload_image_error": "Failed to upload image",
-    "update_profile_error": "Failed to update profile"
+    "update_profile_error": "Failed to update profile",
+    "unified_title": "Unified Enterprise & Plant Command",
+    "unified_subtitle": "Real-time commercial ERP, inventory, CMMS maintenance, and industrial IoT metrics.",
+    "sales_purchase_summary": "Sales & Purchase Summary",
+    "stock_alerts": "Stock & Low-Stock Alerts",
+    "asset_machine_status": "Asset & Machine Status",
+    "work_orders_overview": "Open & Overdue Work Orders",
+    "preventive_schedules": "Preventive Maintenance Schedules",
+    "iot_alerts_devices": "IoT Alerts & Connected Devices",
+    "maintenance_expenses": "Maintenance Expenses & Issues",
+    "pending_approvals": "Pending Approvals",
+    "sales_orders": "Sales Invoices",
+    "purchase_orders": "Purchase Orders",
+    "open_work_orders": "Open Work Orders",
+    "overdue_work_orders": "Overdue Work Orders",
+    "low_stock_items": "Low-Stock Spares",
+    "online_devices": "Online IoT Devices",
+    "active_alerts": "Active IoT Alerts",
+    "total_assets": "Total Assets",
+    "cmms_machines": "CMMS Machines",
+    "open_cmms_portal": "Open CMMS / SCADA",
+    "no_pending_approvals": "No pending approvals right now.",
+    "service_status": "Services",
+    "view_all": "View All"
 }

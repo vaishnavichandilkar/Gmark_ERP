@@ -6,6 +6,38 @@ const accessControlService = {
     return Array.isArray(res.data) ? res.data : [];
   },
 
+  listRoles: async () => {
+    const res = await axiosInstance.get('/access-control/roles');
+    return res.data;
+  },
+
+  getRole: async (roleKey) => {
+    const res = await axiosInstance.get(
+      `/access-control/roles/${encodeURIComponent(roleKey)}`,
+    );
+    return res.data;
+  },
+
+  createRole: async (payload) => {
+    const res = await axiosInstance.post('/access-control/roles', payload);
+    return res.data;
+  },
+
+  updateRole: async (roleKey, payload) => {
+    const res = await axiosInstance.put(
+      `/access-control/roles/${encodeURIComponent(roleKey)}`,
+      payload,
+    );
+    return res.data;
+  },
+
+  deleteRole: async (roleKey) => {
+    const res = await axiosInstance.delete(
+      `/access-control/roles/${encodeURIComponent(roleKey)}`,
+    );
+    return res.data;
+  },
+
   getEmployees: async (status = 'ACTIVE', search = '') => {
     const res = await axiosInstance.get('/employees', {
       params: { status, ...(search ? { search } : {}) },

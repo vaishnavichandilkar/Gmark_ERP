@@ -1,36 +1,54 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getSafeUser, getPortalBasePath } from '../../utils/user';
-import { Menu, User, Globe, ChevronDown, LayoutDashboard, FileBarChart, Database, ShoppingCart, TrendingUp, Settings as SettingsIcon, IndianRupee, Plus } from 'lucide-react';
-import logo from '../../assets/images/ERP_Logo2.png';
+import {
+    Menu,
+    User,
+    LayoutDashboard,
+    FileBarChart,
+    Database,
+    ShoppingCart,
+    TrendingUp,
+    Settings as SettingsIcon,
+    IndianRupee,
+    Plus,
+    Wallet,
+} from 'lucide-react';
+import logo from '../../assets/images/4MLogo.png';
 import ProfilePopup from '../../components/common/ProfilePopup';
 import LogoutModal from '../../components/common/LogoutModal';
 import StatusPopup from '../../components/common/StatusPopup';
 import EditProfileModal from '../../components/common/EditProfileModal';
+import PreferencesModal from '../../components/common/PreferencesModal';
 import LanguageSwitcher from "../../components/common/LanguageSwitcher";
 import PaymentModal from "../../components/common/PaymentModal";
 import { getProfileApi } from "../../services/authService";
+import { performUnifiedLogout } from "../../services/saasWorkspaceService";
 import { useTranslation } from 'react-i18next';
 import { getImageUrl } from '../../utils/url';
 
-const Header = ({ sidebarOpen, setSidebarOpen }) => {
+const Header = ({ setSidebarOpen }) => {
     const { t } = useTranslation(['dashboard', 'common', 'modules', 'terms']);
     const location = useLocation();
     const navigate = useNavigate();
+    const portalBase = getPortalBasePath(location.pathname);
 
     // Popup states
     const [activePopupType, setActivePopupType] = useState(null);
     const [activeQuickAction, setActiveQuickAction] = useState(null);
     const [isLogoutOpen, setIsLogoutOpen] = useState(false);
     const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
+    const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
     const [voucherType, setVoucherType] = useState('Payment');
     const [userData, setUserData] = useState(getSafeUser());
 
-    React.useEffect(() => {
+    useEffect(() => {
+        let active = true;
         const fetchUserProfile = async () => {
             try {
                 const data = await getProfileApi();
+                if (!active) return;
                 setUserData(data);
                 localStorage.setItem('user', JSON.stringify(data));
             } catch (err) {
@@ -39,6 +57,9 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
         };
 
         fetchUserProfile();
+        return () => {
+            active = false;
+        };
     }, []);
 
     // Determine Breadcrumbs dynamically
@@ -46,29 +67,77 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
         const path = location.pathname.replace(/\/$/, "");
         const segments = path.split('/').filter(Boolean);
 
-        let IconComponent = LayoutDashboard;
-        const pathSegments = segments.filter(seg => seg !== 'seller' && seg !== 'admin' && seg !== 'dashboard');
+        const CMMS_BREADCRUMB_LABELS = {
+            dashboard: new URLSearchParams(location.search).get('tab') === 'iot' ? 'IoT Dashboard' : 'CMMS Dashboard',
+            assets: 'All Assets',
+            'manage-access': 'Manage Access',
+            'user-management': 'User Management',
+            'facility-management': 'Facility Management',
+            'machine-management': 'Machine Management',
+            spares: 'Spares Management',
+            suppliers: 'Suppliers Management',
+            'work-orders': 'Work Orders',
+            schedules: 'Schedule Maintenance',
+            'live-telemetry': 'Live Telemetry',
+            devices: 'Devices & Alerts',
+            'alert-escalation': 'Alert Escalation',
+            scada: 'SCADA Dashboard',
+            'scada-dashboard': 'SCADA Dashboard',
+        };
 
-        if (pathSegments.length > 0) {
-            switch (pathSegments[0]) {
-                case 'reports': IconComponent = FileBarChart; break;
-                case 'masters': IconComponent = Database; break;
-                case 'purchase': IconComponent = ShoppingCart; break;
-                case 'sales': IconComponent = TrendingUp; break;
-                case 'settings': IconComponent = SettingsIcon; break;
-                default: IconComponent = LayoutDashboard; break;
+        const formatCmmsSegments = (cmmsParts) => {
+            if (!cmmsParts.length) return ['CMMS Dashboard'];
+            const [first, second, ...rest] = cmmsParts;
+
+            if (first === 'master' && second === 'employee') {
+                return ['Employee Master', ...rest.map((seg) => (seg === 'new' ? 'New' : seg === 'edit' ? 'Edit' : seg === 'view' ? 'View' : 'Details'))];
             }
-        }
+
+            const baseLabel =
+                CMMS_BREADCRUMB_LABELS[first] ||
+                first.split(/[_-]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+
+            const tail = cmmsParts.slice(1).map((seg) => {
+                if (seg === 'new') return 'New';
+                if (seg === 'edit') return 'Edit';
+                if (seg === 'view') return 'View';
+                if (/^\d+$/.test(seg) || seg.length > 20) return 'Details';
+                return CMMS_BREADCRUMB_LABELS[seg] || seg.split(/[_-]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+            });
+
+            return [baseLabel, ...tail];
+        };
+
+        const rawSegments = segments.filter((seg) => seg !== 'seller' && seg !== 'admin');
+        const isCmmsRoute = rawSegments[0] === 'cmms';
+        const pathSegments = isCmmsRoute
+            ? rawSegments
+            : rawSegments.filter((seg) => seg !== 'dashboard');
 
         let breadcrumbElements = (
             <span className="font-bold text-[#111827]">{t('terms:dashboard')}</span>
         );
+        let mobileTitle = t('terms:dashboard');
 
-        if (pathSegments.length > 0) {
+        if (isCmmsRoute) {
+            const cmmsFormatted = formatCmmsSegments(rawSegments.slice(1));
+            mobileTitle = cmmsFormatted[cmmsFormatted.length - 1];
+            breadcrumbElements = cmmsFormatted.map((segment, index) => {
+                const isLast = index === cmmsFormatted.length - 1;
+                return (
+                    <span key={index} className="flex items-center">
+                        <span className={isLast ? "font-bold text-[#111827]" : "text-[#4B5563]"}>
+                            {segment}
+                        </span>
+                        {!isLast && <span className="mx-1.5 font-normal text-[#4B5563]">&gt;</span>}
+                    </span>
+                );
+            });
+        } else if (pathSegments.length > 0) {
             const formattedSegments = [];
             pathSegments.forEach((segment, index) => {
                 const isSales = pathSegments[0] === 'sales';
-                
+
                 // Inject 'Purchase Invoice' if we are in GRN and it's not already there
                 if (segment === 'grn' && pathSegments[0] === 'purchase' && !pathSegments.includes('invoice')) {
                     formattedSegments.push(t('modules:purchase_invoice'));
@@ -80,17 +149,17 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
                     if (parent) {
                         let parentKey = parent.replace(/-/g, '_');
                         if (parentKey === 'category') parentKey = 'category_master';
-                        
+
                         const action = segment === 'add' ? 'add' : (segment === 'edit' ? 'edit' : 'view');
                         let entity = parentKey.replace('_master', '');
-                        
+
                         if (entity === 'order') {
                             entity = isSales ? 'so' : 'po';
                         }
                         if (entity === 'invoice') {
                             entity = isSales ? 'sales_invoice' : 'purchase_invoice';
                         }
-                        
+
                         const verboseKey = `${action}_${entity}`;
                         const translated = t(`modules:${verboseKey}`, { defaultValue: '' });
                         if (translated) {
@@ -102,7 +171,7 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
 
                 let key = segment.replace(/-/g, '_');
                 if (key === 'category') key = 'category_master';
-                
+
                 if (key === 'order' && isSales) {
                     key = 'salesOrder';
                 }
@@ -114,6 +183,7 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
                 formattedSegments.push(translated || segment.split(/[_-]/).map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' '));
             });
 
+            mobileTitle = formattedSegments[formattedSegments.length - 1] || mobileTitle;
             breadcrumbElements = formattedSegments.map((segment, index) => {
                 const isLast = index === formattedSegments.length - 1;
                 return (
@@ -133,25 +203,16 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
                     {breadcrumbElements}
                 </div>
                 <div className="md:hidden truncate">
-                    {pathSegments.length > 0 ? (
-                        <span className="font-bold text-[#111827]">
-                            {t(`modules:${pathSegments[pathSegments.length - 1].replace(/-/g, '_')}`, { defaultValue: '' }) || 
-                             t(`common:${pathSegments[pathSegments.length - 1].replace(/-/g, '_')}`, { defaultValue: '' }) || 
-                             pathSegments[pathSegments.length - 1]}
-                        </span>
-                    ) : (
-                        <span className="font-bold text-[#111827]">{t('terms:dashboard')}</span>
-                    )}
+                    <span className="font-bold text-[#111827]">{mobileTitle}</span>
                 </div>
             </div>
         );
     };
 
-    const portalBase = getPortalBasePath(location.pathname);
     const quickActions = {
         purchase: [
             { label: 'Purchase Order', path: `${portalBase}/purchase/order/add` },
-            { label: 'GRN', path: `${portalBase}/purchase/grn/add` }
+            { label: 'GRN', path: `${portalBase}/purchase/grn/add` },
         ],
         finance: [
             { label: 'Receipt', path: `${portalBase}/finance?tab=Bank Reconciliation&subTab=Receipts` },
@@ -172,10 +233,10 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
                     <Menu className="w-5 h-5 md:w-6 md:h-6" strokeWidth={2.5} />
                 </button>
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <img 
-                        src={logo} 
-                        alt="Logo" 
-                        className="h-8 w-auto lg:hidden shrink-0" 
+                    <img
+                        src={logo}
+                        alt="4M Logo"
+                        className="h-7 w-auto lg:hidden shrink-0"
                         onError={(e) => { e.target.style.display = 'none' }}
                     />
                     <div className="flex items-center min-w-0">
@@ -185,12 +246,11 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
             </div>
 
             {/* Right Box: Setup icons */}
-            <div className="flex items-center gap-2 md:gap-4 shrink-0">
-
+            <div className="flex items-center gap-2 md:gap-3 shrink-0">
                 {/* Rightmost Action icons */}
-                <div className="flex items-center gap-2 md:gap-4 relative">
+                <div className="flex items-center gap-2 md:gap-3 relative">
                     {/* Quick Actions Dropdowns */}
-                    <div className="flex items-center gap-1 md:gap-2 mr-1 md:mr-2 border-r border-gray-200 pr-2 md:pr-4">
+                    <div className="flex items-center gap-1 md:gap-2 mr-1 border-r border-gray-200 pr-2 md:pr-3">
                         {/* Purchase Quick Action */}
                         <div className="relative">
                             <button
@@ -237,10 +297,10 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
                                         {quickActions.finance.map((action, idx) => (
                                             <button
                                                 key={action.label}
-                                                onClick={() => { 
+                                                onClick={() => {
                                                     setVoucherType(action.label);
                                                     setIsPaymentModalOpen(true);
-                                                    setActiveQuickAction(null); 
+                                                    setActiveQuickAction(null);
                                                 }}
                                                 className={`flex items-center gap-3 w-full px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors ${idx !== quickActions.finance.length - 1 ? 'border-b border-gray-50' : ''}`}
                                             >
@@ -285,6 +345,7 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
                 onClose={() => setActivePopupType(null)}
                 user={userData}
                 onMyProfile={() => setIsEditProfileOpen(true)}
+                onPreferences={() => setIsPreferencesOpen(true)}
                 onLogout={() => setIsLogoutOpen(true)}
             />
 
@@ -293,13 +354,7 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
                 onClose={() => setIsLogoutOpen(false)}
                 onConfirm={() => {
                     setIsLogoutOpen(false);
-                    // Clear tokens and user data
-                    localStorage.removeItem('token');
-                    localStorage.removeItem('refreshToken');
-                    localStorage.removeItem('user');
-                    localStorage.removeItem('languageConfirmed');
-                    // Redirect to landing page
-                    navigate('/');
+                    performUnifiedLogout(navigate, '/');
                 }}
             />
 
@@ -310,7 +365,12 @@ const Header = ({ sidebarOpen, setSidebarOpen }) => {
                 onUpdateSuccess={(updatedUser) => setUserData(updatedUser)}
             />
 
-            <PaymentModal 
+            <PreferencesModal
+                isOpen={isPreferencesOpen}
+                onClose={() => setIsPreferencesOpen(false)}
+            />
+
+            <PaymentModal
                 isOpen={isPaymentModalOpen}
                 onClose={() => setIsPaymentModalOpen(false)}
                 type={voucherType}

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Edit3, FileText } from 'lucide-react';
+import { ArrowLeft, ExternalLink, FileText, Link2, RefreshCw } from 'lucide-react';
 import { getImageUrl, getCleanFileName } from '../../../../utils/url';
+import { integrationService } from '../../../../services/integrationService';
 
 const InfoTableRow = ({ label1, value1, label2, value2, noBorder }) => (
     <div className={`flex flex-col sm:flex-row border-[#E5E7EB] ${noBorder ? '' : 'border-b'}`}>
@@ -30,8 +31,52 @@ const SectionHeading = ({ title }) => (
 const ViewAccount = ({ initialData, onBack, onEdit }) => {
     const { t } = useTranslation(['modules', 'common']);
     const data = initialData || {};
+    const isSupplierAccount = Boolean(
+        data.groupName?.includes('SUPPLIER') ||
+        data.groupName?.includes('SUNDRY_CREDITORS') ||
+        data.isVendor
+    );
 
     const [hoveredDoc, setHoveredDoc] = React.useState(null);
+    const [cmmsSuppliers, setCmmsSuppliers] = useState([]);
+    const [selectedCmmsSupId, setSelectedCmmsSupId] = useState('');
+    const [linkingSup, setLinkingSup] = useState(false);
+
+    const loadSupplierLink = useCallback(async () => {
+        if (!isSupplierAccount || !data?.id) return;
+        try {
+            const links = await integrationService.listLinks('ACCOUNT_SUPPLIER').catch(() => []);
+            const match = links.find((l) => Number(l.erpEntityId) === Number(data.id));
+            if (match?.cmmsEntityId) setSelectedCmmsSupId(String(match.cmmsEntityId));
+            await integrationService.ensureCmmsSession().catch(() => null);
+            const supList = await integrationService.getCmmsSuppliers().catch(() => []);
+            setCmmsSuppliers(Array.isArray(supList) ? supList : []);
+        } catch {
+            // non-fatal
+        }
+    }, [isSupplierAccount, data?.id]);
+
+    useEffect(() => {
+        loadSupplierLink();
+    }, [loadSupplierLink]);
+
+    const handleLinkSupplier = async () => {
+        if (!selectedCmmsSupId || !data?.id) return;
+        setLinkingSup(true);
+        try {
+            await integrationService.ensureCmmsSession();
+            await integrationService.linkSupplierToAccount(Number(selectedCmmsSupId), Number(data.id));
+            await integrationService.upsertLink({
+                entityType: 'ACCOUNT_SUPPLIER',
+                erpEntityId: Number(data.id),
+                cmmsEntityId: Number(selectedCmmsSupId),
+                externalCode: data.supplierCode || data.accountName,
+            }).catch(() => null);
+            await loadSupplierLink();
+        } finally {
+            setLinkingSup(false);
+        }
+    };
 
     const handleMouseEnter = (e, url) => {
         const rect = e.currentTarget.getBoundingClientRect();
@@ -225,6 +270,60 @@ const ViewAccount = ({ initialData, onBack, onEdit }) => {
                         />
                     </div>
 
+                    {/* CMMS Supplier Integration (Strictly for SUNDRY_CREDITORS / Vendor Accounts) */}
+                    {isSupplierAccount && (
+                        <div className="mt-6 rounded-[12px] border border-[#E5E7EB] bg-[#F9FAFB] p-5 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 className="text-[15px] font-bold text-[#111827] flex items-center gap-2">
+                                        <Link2 size={16} className="text-[#073318]" />
+                                        CMMS Maintenance Supplier Mapping
+                                    </h3>
+                                    <p className="text-xs text-[#6B7280]">
+                                        Linked strictly because this account is a Sundry Creditor / Supplier.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={loadSupplierLink}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                                >
+                                    <RefreshCw size={12} /> Refresh
+                                </button>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3.5">
+                                <select
+                                    value={selectedCmmsSupId}
+                                    onChange={(e) => setSelectedCmmsSupId(e.target.value)}
+                                    className="flex-1 min-w-[220px] rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-[#073318]"
+                                >
+                                    <option value="">Not linked to CMMS Supplier...</option>
+                                    {cmmsSuppliers.map((sup) => (
+                                        <option key={sup.id} value={sup.id}>
+                                            {sup.name} {sup.code ? `(${sup.code})` : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                                <button
+                                    type="button"
+                                    disabled={!selectedCmmsSupId || linkingSup}
+                                    onClick={handleLinkSupplier}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#073318] px-4 py-2 text-xs font-semibold text-white hover:bg-[#04200f] disabled:opacity-50"
+                                >
+                                    <Link2 size={13} />
+                                    {linkingSup ? 'Linking...' : 'Link CMMS Supplier'}
+                                </button>
+                                <a
+                                    href={integrationService.buildCmmsSsoUrl('/suppliers')}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                                >
+                                    CMMS Suppliers <ExternalLink size={12} />
+                                </a>
+                            </div>
+                        </div>
+                    )}
 
                 </div>
             </div>

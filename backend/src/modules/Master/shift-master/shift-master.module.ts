@@ -1,4 +1,4 @@
-﻿import { Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ShiftMasterController } from './shift-master.controller';
 import { ShiftMasterService } from './shift-master.service';
 

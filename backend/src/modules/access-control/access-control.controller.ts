@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Param,
@@ -24,6 +25,7 @@ import {
   GetAccessUsersQueryDto,
   GetEmployeesDropdownQueryDto,
   SaveEmployeePermissionsDto,
+  SaveRoleDto,
   ToggleUserAccessStatusDto,
 } from './dto/access-control.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -71,10 +73,66 @@ export class AccessControlController {
   @Get('modules-tree')
   @UseGuards(PermissionsGuard)
   @RequirePermission('SETTINGS_USER_ACCESS', 'can_view')
-  @ApiOperation({ summary: 'Get hierarchical tree of all active ERP modules and sub-modules' })
+  @ApiOperation({ summary: 'Get hierarchical tree of active preference-filtered modules and sub-modules' })
   @ApiResponse({ status: 200, description: 'Returns active module tree sorted by display order.' })
-  async getModulesTree() {
-    return this.accessControlService.getModulesTree();
+  async getModulesTree(@Request() req) {
+    return this.accessControlService.getModulesTree(req.user);
+  }
+
+  @Get('roles')
+  @UseGuards(PermissionsGuard)
+  @RequirePermission('SETTINGS_USER_ACCESS', 'can_view')
+  @ApiOperation({ summary: 'List Software Roles with preference-filtered module permissions and assigned employees' })
+  async listRoles(@Request() req) {
+    this.ensureAuthorizedForManagement(req);
+    const adminId = this.getAdminId(req);
+    return this.accessControlService.listRoles(adminId, req.user);
+  }
+
+  @Get('roles/:roleKey')
+  @UseGuards(PermissionsGuard)
+  @RequirePermission('SETTINGS_USER_ACCESS', 'can_view')
+  @ApiOperation({ summary: 'Get details and preference-filtered permission matrix for a Software Role' })
+  async getRole(@Request() req, @Param('roleKey') roleKey: string) {
+    this.ensureAuthorizedForManagement(req);
+    const adminId = this.getAdminId(req);
+    return this.accessControlService.getRole(adminId, roleKey, req.user);
+  }
+
+  @Post('roles')
+  @UseGuards(PermissionsGuard)
+  @RequirePermission('SETTINGS_USER_ACCESS', 'can_edit')
+  @ApiOperation({ summary: 'Create or update a Software Role and assign employee permissions transactionally' })
+  async createRole(@Request() req, @Body() dto: SaveRoleDto) {
+    this.ensureAuthorizedForManagement(req);
+    const adminId = this.getAdminId(req);
+    const actorUserId = this.getActorUserId(req);
+    return this.accessControlService.saveRole(adminId, actorUserId, null, dto, req.user);
+  }
+
+  @Put('roles/:roleKey')
+  @UseGuards(PermissionsGuard)
+  @RequirePermission('SETTINGS_USER_ACCESS', 'can_edit')
+  @ApiOperation({ summary: 'Update a Software Role and re-sync assigned employee permissions transactionally' })
+  async updateRole(
+    @Request() req,
+    @Param('roleKey') roleKey: string,
+    @Body() dto: SaveRoleDto,
+  ) {
+    this.ensureAuthorizedForManagement(req);
+    const adminId = this.getAdminId(req);
+    const actorUserId = this.getActorUserId(req);
+    return this.accessControlService.saveRole(adminId, actorUserId, roleKey, dto, req.user);
+  }
+
+  @Delete('roles/:roleKey')
+  @UseGuards(PermissionsGuard)
+  @RequirePermission('SETTINGS_USER_ACCESS', 'can_delete')
+  @ApiOperation({ summary: 'Delete a Software Role and un-assign holders' })
+  async deleteRole(@Request() req, @Param('roleKey') roleKey: string) {
+    this.ensureAuthorizedForManagement(req);
+    const adminId = this.getAdminId(req);
+    return this.accessControlService.deleteRole(adminId, roleKey);
   }
 
   @Get('employees')
@@ -107,7 +165,7 @@ export class AccessControlController {
   ) {
     this.ensureAuthorizedForManagement(req);
     const adminId = this.getAdminId(req);
-    return this.accessControlService.getEmployeePermissions(adminId, employeeId);
+    return this.accessControlService.getEmployeePermissions(adminId, employeeId, req.user);
   }
 
   @Post('employees/:employeeId/permissions')

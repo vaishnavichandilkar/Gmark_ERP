@@ -114,3 +114,78 @@ export class GetEmployeesDropdownQueryDto {
   @IsString()
   search?: string;
 }
+
+export class RoleModulePermissionItemDto {
+  @ApiPropertyOptional({ description: 'UUID of the module from modules_master' })
+  @IsOptional()
+  @IsString()
+  moduleId?: string;
+
+  @ApiPropertyOptional({ description: 'Unique moduleKey from modules_master' })
+  @IsOptional()
+  @IsString()
+  moduleKey?: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  canAdd?: boolean = false;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  canEdit?: boolean = false;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  canDelete?: boolean = false;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  canView?: boolean = false;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  canPrint?: boolean = false;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  canImport?: boolean = false;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  canExport?: boolean = false;
+}
+
+export class SaveRoleDto {
+  @ApiProperty({ description: 'Software Role name (e.g., Maintenance Supervisor, Purchase Manager)' })
+  @IsString()
+  name: string;
+
+  @ApiPropertyOptional({ description: 'Previous role name if renaming an existing role' })
+  @IsOptional()
+  @IsString()
+  previousName?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean = true;
+
+  @ApiProperty({ type: [RoleModulePermissionItemDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RoleModulePermissionItemDto)
+  permissions: RoleModulePermissionItemDto[];
+
+  @ApiPropertyOptional({ type: [Number], description: 'ERP EmployeeMaster IDs assigned to this role' })
+  @IsOptional()
+  @IsArray()
+  @Type(() => Number)
+  employeeIds?: number[];
+}

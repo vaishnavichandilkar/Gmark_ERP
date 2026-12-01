@@ -52,7 +52,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             effectiveAdminId = user.id;
         } else if (roleUpper === 'USER' || roleUpper === 'OPERATOR') {
             effectiveAdminId = user.adminId || user.id;
-            // Also check parent admin status if sub-user
             if (user.adminId) {
                 const parentAdmin = await this.prisma.user.findUnique({
                     where: { id: user.adminId }
@@ -97,6 +96,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             id: tenantId,
             userId: tenantId,
             actualUserId: user.id,
+            canonicalIdentityId: user.canonicalIdentityId || null,
             employeeId,
             adminId: user.adminId,
             effectiveAdminId: tenantId,

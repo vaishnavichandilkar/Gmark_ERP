@@ -164,5 +164,22 @@
     "authorised_signatory": "अधिकृत हस्ताक्षरकर्ता",
     "phone": "फ़ोन नं.",
     "email": "ईमेल आईडी",
-    "website": "वेबसाइट"
+    "website": "वेबसाइट",
+    "inventory": "इन्वेंटरी",
+    "maintenance": "रखरखाव",
+    "iot_scada": "IoT और SCADA",
+    "notifications": "सूचनाएं",
+    "erp_core": "ERP कोर",
+    "spares": "स्पेयर पार्ट्स और स्टॉक",
+    "schedules": "PM शेड्यूल",
+    "work_orders": "वर्क ऑर्डर",
+    "cmms_portal": "CMMS पोर्टल",
+    "offline": "ऑफ़लाइन",
+    "online": "ऑनलाइन",
+    "retry": "पुनः प्रयास करें",
+    "open_portal": "पूर्ण पोर्टल खोलें",
+    "raise_wo": "वर्क ऑर्डर बनाएं",
+    "link_record": "रिकॉर्ड लिंक करें",
+    "linked": "लिंक किया गया",
+    "not_linked": "लिंक नहीं है"
 }

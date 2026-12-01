@@ -1,7 +1,7 @@
 import { Controller, Post, Body, Get, UseGuards, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import { LoginDto, RefreshTokenDto, SendLoginOtpDto } from './dto/auth.dto';
+import { LoginDto, PasswordLoginDto, RefreshTokenDto, SendLoginOtpDto } from './dto/auth.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 
 @ApiTags('Auth')
@@ -33,9 +33,9 @@ export class AuthController {
 
     @Post('login-password')
     @ApiOperation({ summary: 'Login using Email/Phone/Username and Password' })
-    @ApiResponse({ status: 201, description: 'Login successful.' })
+    @ApiResponse({ status: 201, description: 'Login successful. Returns access and refresh tokens.' })
     @ApiResponse({ status: 401, description: 'Invalid credentials.' })
-    loginWithPassword(@Body() dto: { identifier: string; password: string }) {
+    loginWithPassword(@Body() dto: PasswordLoginDto) {
         return this.authService.loginWithPassword(dto);
     }
 

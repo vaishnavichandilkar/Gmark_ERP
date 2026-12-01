@@ -34,6 +34,7 @@ model User {
   status               MasterStatus        @default(ACTIVE)
   passwordHash         String?
   permissions          Json?
+  canonicalIdentityId  String?             @unique @map("canonical_identity_id")
   bankDetail           BankDetail?
   sellerDocuments      SellerDocument[]    @relation("UploadedByUser")
   shopDetail           ShopDetail?
@@ -63,6 +64,7 @@ model User {
   shifts               ShiftMaster[]
   assets               AssetMaster[]
   employeeAccessProfiles UserAccessProfile[]
+  saasAccount          SaasAccount?
 
   @@index([adminId])
   @@map("User")
@@ -1503,4 +1505,698 @@ model UserAccessProfile {
   @@index([linkedUserId])
   @@index([isAccessActive])
   @@map("user_access_profiles")
+}
+
+enum IntegrationEntityType {
+  ASSET_MACHINE
+  PRODUCT_SPARE
+  ACCOUNT_SUPPLIER
+  EMPLOYEE
+  WORK_ORDER_PO
+}
+
+model IntegrationLink {
+  id           Int                   @id @default(autoincrement())
+  tenantId     Int                   @map("tenant_id")
+  entityType   IntegrationEntityType @map("entity_type")
+  erpEntityId  Int                   @map("erp_entity_id")
+  cmmsEntityId Int                   @map("cmms_entity_id")
+  cmmsTenantId Int?                  @map("cmms_tenant_id")
+  externalCode String?               @map("external_code")
+  syncStatus   String                @default("LINKED") @map("sync_status")
+  metadata     Json?
+  lastSyncedAt DateTime?             @map("last_synced_at")
+  createdAt    DateTime              @default(now()) @map("created_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+
+  @@unique([tenantId, entityType, erpEntityId])
+  @@index([entityType, cmmsEntityId])
+  @@index([tenantId, entityType])
+  @@map("integration_links")
+}
+
+model IntegrationOutbox {
+  id          Int                   @id @default(autoincrement())
+  tenantId    Int                   @map("tenant_id")
+  eventType   String                @map("event_type")
+  entityType  IntegrationEntityType @map("entity_type")
+  entityId    Int                   @map("entity_id")
+  payload     Json
+  status      String                @default("PENDING")
+  attempts    Int                   @default(0)
+  lastError   String?               @map("last_error")
+  nextRetryAt DateTime?             @map("next_retry_at")
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+
+  @@index([status, nextRetryAt])
+  @@index([tenantId])
+  @@map("integration_outbox")
+}
+
+// ============================================================================
+// PHASE 3: GMARK SAAS CONTROL-PLANE MODELS (STRICTLY ADDITIVE)
+// ============================================================================
+
+enum SaasProductCode {
+  ERP
+  CMMS
+  IOT_SCADA
+}
+
+enum SaasCombinationCode {
+  ERP
+  CMMS
+  IOT_SCADA
+  ERP_CMMS
+  ERP_IOT
+  CMMS_IOT
+  ERP_CMMS_IOT
+}
+
+enum SaasAccountStatus {
+  ACTIVE
+  SUSPENDED
+  LOCKED
+}
+
+enum SaasOrgStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum SaasMembershipRole {
+  OWNER
+  ADMIN
+  BILLING_MANAGER
+  MEMBER
+  VIEWER
+}
+
+enum SaasMembershipStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+enum SaasInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum SaasBillingCycle {
+  MONTHLY
+  ANNUAL
+  CUSTOM
+}
+
+enum SaasSubscriptionStatus {
+  PENDING
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+  EXPIRED
+}
+
+enum SaasSubscriptionItemType {
+  PRODUCT
+  ADDON
+  CAPACITY
+}
+
+enum SaasServiceTarget {
+  ERP_SERVICE
+  CMMS_SERVICE
+  IOT_SERVICE
+}
+
+enum SaasCheckoutStatus {
+  OPEN
+  AWAITING_PAYMENT
+  COMPLETED
+  EXPIRED
+  ABANDONED
+}
+
+enum SaasPaymentStatus {
+  PENDING
+  REQUIRES_ACTION
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum SaasInvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum SaasProvisioningStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  RETRY_SCHEDULED
+  DEAD_LETTER
+}
+
+model SaasAccount {
+  id                     String            @id @default(uuid())
+  email                  String            @unique
+  phone                  String?
+  fullName               String            @map("full_name")
+  passwordHash           String            @map("password_hash")
+  emailVerified          Boolean           @default(false) @map("email_verified")
+  emailVerifiedAt        DateTime?         @map("email_verified_at")
+  emailVerifyTokenHash   String?           @map("email_verify_token_hash")
+  emailVerifyExpiresAt   DateTime?         @map("email_verify_expires_at")
+  passwordResetTokenHash String?           @map("password_reset_token_hash")
+  passwordResetExpiresAt DateTime?         @map("password_reset_expires_at")
+  isPlatformSuperAdmin   Boolean           @default(false) @map("is_platform_super_admin")
+  status                 SaasAccountStatus @default(ACTIVE)
+  erpUserId              Int?              @unique @map("erp_user_id")
+  canonicalIdentityId    String?           @unique @map("canonical_identity_id")
+  tokenVersion           Int               @default(1) @map("token_version")
+  lastLoginAt            DateTime?         @map("last_login_at")
+  createdAt              DateTime          @default(now()) @map("created_at")
+  updatedAt              DateTime          @updatedAt @map("updated_at")
+
+  erpUser                User?                         @relation(fields: [erpUserId], references: [id], onDelete: SetNull)
+  createdOrganizations   SaasOrganization[]            @relation("SaasOrgCreator")
+  memberships            SaasOrganizationMembership[]
+  sessions               SaasSession[]
+  sentInvitations        SaasOrganizationInvitation[]  @relation("SaasInviteSender")
+  checkoutSessions       SaasCheckoutSession[]
+  subscriptionChanges    SaasSubscriptionHistory[]     @relation("SaasSubHistoryActor")
+  auditLogs              SaasAuditLog[]
+
+  @@index([status])
+  @@map("saas_accounts")
+}
+
+model SaasSession {
+  id                   String            @id @default(uuid())
+  accountId            String            @map("account_id")
+  activeOrganizationId String?           @map("active_organization_id")
+  jti                  String            @unique
+  refreshTokenHash     String            @map("refresh_token_hash")
+  isRevoked            Boolean           @default(false) @map("is_revoked")
+  ipAddress            String?           @map("ip_address")
+  userAgent            String?           @map("user_agent")
+  expiresAt            DateTime          @map("expires_at")
+  createdAt            DateTime          @default(now()) @map("created_at")
+  updatedAt            DateTime          @updatedAt @map("updated_at")
+
+  account              SaasAccount       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  activeOrganization   SaasOrganization? @relation(fields: [activeOrganizationId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, isRevoked])
+  @@map("saas_sessions")
+}
+
+model SaasOrganization {
+  id                 String        @id @default(uuid())
+  slug               String        @unique
+  name               String
+  legalName          String?       @map("legal_name")
+  gstin              String?       @unique
+  countryCode        String        @default("IN") @map("country_code")
+  timezone           String        @default("Asia/Kolkata")
+  status             SaasOrgStatus @default(PENDING)
+  createdByAccountId String        @map("created_by_account_id")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  createdBy          SaasAccount                   @relation("SaasOrgCreator", fields: [createdByAccountId], references: [id])
+  memberships        SaasOrganizationMembership[]
+  invitations        SaasOrganizationInvitation[]
+  activeSessions     SaasSession[]
+  serviceBindings    SaasOrganizationServiceBinding[]
+  subscriptions      SaasOrganizationSubscription[]
+  entitlements       SaasOrganizationEntitlement[]
+  subscriptionLogs   SaasSubscriptionHistory[]
+  billingCustomer    SaasBillingCustomer?
+  checkoutSessions   SaasCheckoutSession[]
+  invoices           SaasInvoice[]
+  payments           SaasPaymentTransaction[]
+  provisioningJobs   SaasProvisioningJob[]
+  auditLogs          SaasAuditLog[]
+
+  @@index([status])
+  @@map("saas_organizations")
+}
+
+model SaasOrganizationMembership {
+  id               String               @id @default(uuid())
+  organizationId   String               @map("organization_id")
+  accountId        String               @map("account_id")
+  role             SaasMembershipRole   @default(MEMBER)
+  status           SaasMembershipStatus @default(ACTIVE)
+  isDefault        Boolean              @default(false) @map("is_default")
+  erpScopedUserId  Int?                 @map("erp_scoped_user_id")
+  cmmsScopedUserId Int?                 @map("cmms_scoped_user_id")
+  lastSwitchedAt   DateTime?            @map("last_switched_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+
+  organization     SaasOrganization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  account          SaasAccount          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, accountId])
+  @@index([accountId, status])
+  @@map("saas_organization_memberships")
+}
+
+model SaasOrganizationInvitation {
+  id               String               @id @default(uuid())
+  organizationId   String               @map("organization_id")
+  email            String
+  role             SaasMembershipRole   @default(MEMBER)
+  tokenHash        String               @unique @map("token_hash")
+  invitedById      String               @map("invited_by_id")
+  status           SaasInvitationStatus @default(PENDING)
+  expiresAt        DateTime             @map("expires_at")
+  acceptedAt       DateTime?            @map("accepted_at")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+
+  organization     SaasOrganization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy        SaasAccount          @relation("SaasInviteSender", fields: [invitedById], references: [id])
+
+  @@index([organizationId, status])
+  @@index([email, status])
+  @@map("saas_organization_invitations")
+}
+
+model SaasOrganizationServiceBinding {
+  id                       String            @id @default(uuid())
+  organizationId           String            @map("organization_id")
+  service                  SaasServiceTarget
+  externalTenantId         Int               @map("external_tenant_id")
+  externalRegistrationId   Int?              @map("external_registration_id")
+  legacyErpTenantMappingId Int?              @map("legacy_erp_tenant_mapping_id")
+  bindingStatus            String            @default("ACTIVE") @map("binding_status")
+  verifiedAt               DateTime?         @map("verified_at")
+  createdAt                DateTime          @default(now()) @map("created_at")
+  updatedAt                DateTime          @updatedAt @map("updated_at")
+
+  organization             SaasOrganization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, service])
+  @@unique([service, externalTenantId])
+  @@map("saas_organization_service_bindings")
+}
+
+model SaasProduct {
+  id                String          @id @default(uuid())
+  code              SaasProductCode @unique
+  name              String
+  tagline           String
+  monthlyPricePaise Int             @map("monthly_price_paise")
+  annualPricePaise  Int             @map("annual_price_paise")
+  isActive          Boolean         @default(true) @map("is_active")
+  metadata          Json?
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  addons            SaasProductAddon[]
+
+  @@map("saas_products")
+}
+
+model SaasProductAddon {
+  id                   String          @id @default(uuid())
+  productId            String          @map("product_id")
+  addonCode            String          @unique @map("addon_code")
+  name                 String
+  description          String?
+  isStandaloneEligible Boolean         @default(false) @map("is_standalone_eligible")
+  monthlyPricePaise    Int             @map("monthly_price_paise")
+  annualPricePaise     Int             @map("annual_price_paise")
+  quotaDelta           Json?           @map("quota_delta")
+  isActive             Boolean         @default(true) @map("is_active")
+  createdAt            DateTime        @default(now()) @map("created_at")
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+
+  product              SaasProduct     @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, isActive])
+  @@map("saas_product_addons")
+}
+
+model SaasSubscriptionPlan {
+  id                    String               @id @default(uuid())
+  code                  String               @unique
+  name                  String
+  description           String?
+  combinationCode       SaasCombinationCode  @map("combination_code")
+  includedProducts      SaasProductCode[]    @map("included_products")
+  bundleDiscountPct     Int                  @default(0) @map("bundle_discount_pct")
+  monthlyBasePricePaise Int                  @map("monthly_base_price_paise")
+  annualBasePricePaise  Int                  @map("annual_base_price_paise")
+  isCustomContactSales  Boolean              @default(false) @map("is_custom_contact_sales")
+  isPublic              Boolean              @default(true) @map("is_public")
+  isActive              Boolean              @default(true) @map("is_active")
+  createdAt             DateTime             @default(now()) @map("created_at")
+  updatedAt             DateTime             @updatedAt @map("updated_at")
+
+  featureLimits         SaasPlanFeatureLimit[]
+  subscriptions         SaasOrganizationSubscription[]
+
+  @@map("saas_subscription_plans")
+}
+
+model SaasPlanFeatureLimit {
+  id          String               @id @default(uuid())
+  planId      String               @map("plan_id")
+  featureKey  String               @map("feature_key")
+  featureName String               @map("feature_name")
+  limitValue  Int?                 @map("limit_value")
+  limitUnit   String?              @map("limit_unit")
+  isEnabled   Boolean              @default(true) @map("is_enabled")
+  metadata    Json?
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+
+  plan        SaasSubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, featureKey])
+  @@map("saas_plan_feature_limits")
+}
+
+model SaasTrialConfig {
+  id                    String            @id @default(uuid())
+  code                  String            @unique
+  enabled               Boolean           @default(true)
+  durationDays          Int               @default(14) @map("duration_days")
+  requiresPaymentMethod Boolean           @default(false) @map("requires_payment_method")
+  maxSeats              Int               @default(5) @map("max_seats")
+  maxDevices            Int               @default(5) @map("max_devices")
+  maxFacilities         Int               @default(1) @map("max_facilities")
+  allowedProducts       SaasProductCode[] @map("allowed_products")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  @@map("saas_trial_configs")
+}
+
+model SaasOrganizationSubscription {
+  id                 String                 @id @default(uuid())
+  organizationId     String                 @map("organization_id")
+  planId             String?                @map("plan_id")
+  planTier           String                 @default("STANDARD") @map("plan_tier")
+  status             SaasSubscriptionStatus @default(PENDING)
+  billingCycle       SaasBillingCycle       @default(MONTHLY) @map("billing_cycle")
+  currency           String                 @default("INR")
+  combinationCode    SaasCombinationCode    @map("combination_code")
+  bundleDiscountPct  Int                    @default(0) @map("bundle_discount_pct")
+  subtotalPaise      Int                    @default(0) @map("subtotal_paise")
+  discountPaise      Int                    @default(0) @map("discount_paise")
+  taxPaise           Int                    @default(0) @map("tax_paise")
+  totalPaise         Int                    @default(0) @map("total_paise")
+  trialStartsAt      DateTime?              @map("trial_starts_at")
+  trialEndsAt        DateTime?              @map("trial_ends_at")
+  currentPeriodStart DateTime?              @map("current_period_start")
+  currentPeriodEnd   DateTime?              @map("current_period_end")
+  graceEndsAt        DateTime?              @map("grace_ends_at")
+  cancelAtPeriodEnd  Boolean                @default(false) @map("cancel_at_period_end")
+  cancelledAt        DateTime?              @map("cancelled_at")
+  suspendedAt        DateTime?              @map("suspended_at")
+  createdAt          DateTime               @default(now()) @map("created_at")
+  updatedAt          DateTime               @updatedAt @map("updated_at")
+
+  organization       SaasOrganization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan               SaasSubscriptionPlan?         @relation(fields: [planId], references: [id], onDelete: SetNull)
+  items              SaasSubscriptionItem[]
+  entitlements       SaasOrganizationEntitlement[]
+  history            SaasSubscriptionHistory[]
+  invoices           SaasInvoice[]
+  payments           SaasPaymentTransaction[]
+  provisioningJobs   SaasProvisioningJob[]
+
+  @@index([organizationId, status])
+  @@map("saas_organization_subscriptions")
+}
+
+model SaasSubscriptionItem {
+  id             String                   @id @default(uuid())
+  subscriptionId String                   @map("subscription_id")
+  organizationId String                   @map("organization_id")
+  itemType       SaasSubscriptionItemType @map("item_type")
+  productCode    SaasProductCode          @map("product_code")
+  addonCode      String                   @default("") @map("addon_code")
+  quantity       Int                      @default(1)
+  unitPricePaise Int                      @map("unit_price_paise")
+  amountPaise    Int                      @map("amount_paise")
+  status         SaasSubscriptionStatus   @default(PENDING)
+  activatedAt    DateTime?                @map("activated_at")
+  expiresAt      DateTime?                @map("expires_at")
+  createdAt      DateTime                 @default(now()) @map("created_at")
+  updatedAt      DateTime                 @updatedAt @map("updated_at")
+
+  subscription   SaasOrganizationSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, itemType, productCode, addonCode])
+  @@index([organizationId, productCode, status])
+  @@map("saas_subscription_items")
+}
+
+model SaasOrganizationEntitlement {
+  id               String                 @id @default(uuid())
+  organizationId   String                 @map("organization_id")
+  productCode      SaasProductCode        @map("product_code")
+  subscriptionId   String?                @map("subscription_id")
+  status           SaasSubscriptionStatus @default(PENDING)
+  isEnabled        Boolean                @default(false) @map("is_enabled")
+  effectiveModules String[]               @map("effective_modules")
+  maxSeats         Int                    @default(5) @map("max_seats")
+  maxDevices       Int                    @default(0) @map("max_devices")
+  maxFacilities    Int                    @default(1) @map("max_facilities")
+  limitsJson       Json?                  @map("limits_json")
+  version          Int                    @default(1)
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+
+  organization     SaasOrganization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription     SaasOrganizationSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, productCode])
+  @@map("saas_organization_entitlements")
+}
+
+model SaasSubscriptionHistory {
+  id               String                       @id @default(uuid())
+  organizationId   String                       @map("organization_id")
+  subscriptionId   String                       @map("subscription_id")
+  fromStatus       SaasSubscriptionStatus?      @map("from_status")
+  toStatus         SaasSubscriptionStatus       @map("to_status")
+  eventType        String                       @map("event_type")
+  actorAccountId   String?                      @map("actor_account_id")
+  previousSnapshot Json?                        @map("previous_snapshot")
+  nextSnapshot     Json                         @map("next_snapshot")
+  reason           String?
+  createdAt        DateTime                     @default(now()) @map("created_at")
+
+  organization     SaasOrganization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription     SaasOrganizationSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  actorAccount     SaasAccount?                 @relation("SaasSubHistoryActor", fields: [actorAccountId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([subscriptionId, createdAt])
+  @@map("saas_subscription_history")
+}
+
+model SaasBillingCustomer {
+  id                 String           @id @default(uuid())
+  organizationId     String           @unique @map("organization_id")
+  legalBillingName   String           @map("legal_billing_name")
+  billingEmail       String           @map("billing_email")
+  gstin              String?
+  billingAddress     Json?            @map("billing_address")
+  providerCode       String           @default("none") @map("provider_code")
+  providerCustomerId String?          @map("provider_customer_id")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  organization       SaasOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoices           SaasInvoice[]
+
+  @@map("saas_billing_customers")
+}
+
+model SaasCheckoutSession {
+  id                String             @id @default(uuid())
+  sessionKey        String             @unique @map("session_key")
+  organizationId    String?            @map("organization_id")
+  accountId         String?            @map("account_id")
+  intent            String             @default("buy")
+  products          SaasProductCode[]
+  planTier          String             @default("STANDARD") @map("plan_tier")
+  billingCycle      SaasBillingCycle   @default(MONTHLY) @map("billing_cycle")
+  currency          String             @default("INR")
+  addonCodes        String[]           @map("addon_codes")
+  extraSeats        Int                @default(0) @map("extra_seats")
+  extraDevices      Int                @default(0) @map("extra_devices")
+  subtotalPaise     Int                @map("subtotal_paise")
+  discountPaise     Int                @map("discount_paise")
+  taxPaise          Int                @map("tax_paise")
+  totalPaise        Int                @map("total_paise")
+  status            SaasCheckoutStatus @default(OPEN)
+  providerCode      String?            @map("provider_code")
+  providerSessionId String?            @map("provider_session_id")
+  quoteSnapshot     Json               @map("quote_snapshot")
+  expiresAt         DateTime           @map("expires_at")
+  completedAt       DateTime?          @map("completed_at")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  organization      SaasOrganization?        @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  account           SaasAccount?             @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  payments          SaasPaymentTransaction[]
+
+  @@index([organizationId, status])
+  @@map("saas_checkout_sessions")
+}
+
+model SaasInvoice {
+  id                String            @id @default(uuid())
+  invoiceNumber     String            @unique @map("invoice_number")
+  organizationId    String            @map("organization_id")
+  subscriptionId    String?           @map("subscription_id")
+  billingCustomerId String?           @map("billing_customer_id")
+  currency          String            @default("INR")
+  subtotalPaise     Int               @map("subtotal_paise")
+  discountPaise     Int               @default(0) @map("discount_paise")
+  taxPaise          Int               @default(0) @map("tax_paise")
+  totalPaise        Int               @map("total_paise")
+  status            SaasInvoiceStatus @default(OPEN)
+  periodStart       DateTime?         @map("period_start")
+  periodEnd         DateTime?         @map("period_end")
+  dueAt             DateTime          @map("due_at")
+  paidAt            DateTime?         @map("paid_at")
+  idempotencyKey    String?           @unique @map("idempotency_key")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  organization      SaasOrganization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription      SaasOrganizationSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  billingCustomer   SaasBillingCustomer?          @relation(fields: [billingCustomerId], references: [id], onDelete: SetNull)
+  lineItems         SaasInvoiceLineItem[]
+  payments          SaasPaymentTransaction[]
+
+  @@index([organizationId, status])
+  @@map("saas_invoices")
+}
+
+model SaasInvoiceLineItem {
+  id             String           @id @default(uuid())
+  invoiceId      String           @map("invoice_id")
+  description    String
+  productCode    SaasProductCode? @map("product_code")
+  addonCode      String?          @map("addon_code")
+  quantity       Int              @default(1)
+  unitPricePaise Int              @map("unit_price_paise")
+  amountPaise    Int              @map("amount_paise")
+
+  invoice        SaasInvoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("saas_invoice_line_items")
+}
+
+model SaasPaymentTransaction {
+  id                String            @id @default(uuid())
+  organizationId    String            @map("organization_id")
+  subscriptionId    String?           @map("subscription_id")
+  checkoutSessionId String?           @map("checkout_session_id")
+  invoiceId         String?           @map("invoice_id")
+  providerCode      String            @map("provider_code")
+  providerOrderId   String?           @map("provider_order_id")
+  providerPaymentId String?           @map("provider_payment_id")
+  idempotencyKey    String            @unique @map("idempotency_key")
+  amountPaise       Int               @map("amount_paise")
+  currency          String            @default("INR")
+  status            SaasPaymentStatus @default(PENDING)
+  failureReason     String?           @map("failure_reason")
+  metadata          Json?
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  organization      SaasOrganization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription      SaasOrganizationSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  checkoutSession   SaasCheckoutSession?          @relation(fields: [checkoutSessionId], references: [id], onDelete: SetNull)
+  invoice           SaasInvoice?                  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status])
+  @@map("saas_payment_transactions")
+}
+
+model SaasPaymentWebhookEvent {
+  id               String    @id @default(uuid())
+  providerCode     String    @map("provider_code")
+  externalEventId  String    @unique @map("external_event_id")
+  eventType        String    @map("event_type")
+  signatureValid   Boolean   @map("signature_valid")
+  payload          Json
+  processingStatus String    @default("RECEIVED") @map("processing_status")
+  processedAt      DateTime? @map("processed_at")
+  errorMessage     String?   @map("error_message")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([providerCode, processingStatus])
+  @@map("saas_payment_webhook_events")
+}
+
+model SaasProvisioningJob {
+  id             String                 @id @default(uuid())
+  organizationId String                 @map("organization_id")
+  subscriptionId String?                @map("subscription_id")
+  targetService  SaasServiceTarget      @map("target_service")
+  jobType        String                 @map("job_type")
+  idempotencyKey String                 @unique @map("idempotency_key")
+  status         SaasProvisioningStatus @default(QUEUED)
+  attemptCount   Int                    @default(0) @map("attempt_count")
+  maxAttempts    Int                    @default(5) @map("max_attempts")
+  payload        Json
+  resultPayload  Json?                  @map("result_payload")
+  lastError      String?                @map("last_error")
+  nextRetryAt    DateTime?              @map("next_retry_at")
+  completedAt    DateTime?              @map("completed_at")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  organization   SaasOrganization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription   SaasOrganizationSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, targetService])
+  @@index([status, nextRetryAt])
+  @@map("saas_provisioning_jobs")
+}
+
+model SaasAuditLog {
+  id             String            @id @default(uuid())
+  actorAccountId String?           @map("actor_account_id")
+  organizationId String?           @map("organization_id")
+  action         String
+  resourceType   String            @map("resource_type")
+  resourceId     String?           @map("resource_id")
+  ipAddress      String?           @map("ip_address")
+  userAgent      String?           @map("user_agent")
+  metadata       Json?
+  createdAt      DateTime          @default(now()) @map("created_at")
+
+  actor          SaasAccount?      @relation(fields: [actorAccountId], references: [id], onDelete: SetNull)
+  organization   SaasOrganization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("saas_audit_logs")
 }
