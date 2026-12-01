@@ -23,6 +23,14 @@ const UnitMaster = lazy(() => import("../pages/dashboard/masters/UnitMaster"));
 const CategoryMaster = lazy(() => import("../pages/dashboard/masters/CategoryMaster"));
 const ProductMaster = lazy(() => import("../pages/dashboard/masters/ProductMaster"));
 const HSNMasterPage = lazy(() => import("../pages/dashboard/masters/HSNMasterPage"));
+const BOMMaster = lazy(() => import("../pages/dashboard/masters/BOMMaster"));
+const AddBOM = lazy(() => import("../pages/dashboard/masters/components/AddBOM"));
+const ManufacturerMaster = lazy(() => import("../pages/dashboard/masters/ManufacturerMaster"));
+const ManufacturerDashboard = lazy(() => import("../pages/dashboard/manufacturer/ManufacturerDashboard"));
+const ManufacturerLayout = lazy(() => import("../pages/dashboard/manufacturer/ManufacturerLayout"));
+const MachineManagement = lazy(() => import("../pages/dashboard/manufacturer/MachineManagement"));
+const BOMTransaction = lazy(() => import("../pages/dashboard/manufacturer/BOMTransaction"));
+const InventoryLandingRedirect = lazy(() => import("../pages/dashboard/manufacturer/components/InventoryLandingRedirect"));
 
 // Purchase Pages
 const PurchaseLayout = lazy(() => import("../pages/dashboard/purchase/PurchaseLayout"));
@@ -198,6 +206,56 @@ export const router = createBrowserRouter([
                       { path: "edit/:id", element: <HSNMasterPage /> },
                     ],
                   },
+                  {
+                    path: "bom-master",
+                    children: [
+                      { index: true, element: <BOMMaster /> },
+                      { path: "add", element: <AddBOM /> },
+                      { path: "view/:id", element: <AddBOM viewOnly={true} /> },
+                      { path: "edit/:id", element: <AddBOM /> },
+                    ],
+                  },
+                  {
+                    path: "inventory",
+                    element: <Navigate to="/seller/inventory" replace />,
+                  },
+                  {
+                    path: "manufacturer",
+                    element: <Navigate to="/seller/inventory" replace />,
+                  },
+                  {
+                    path: "manufacturer/*",
+                    element: <Navigate to="/seller/inventory" replace />,
+                  },
+                ],
+              },
+              {
+                path: "inventory",
+                element: <ManufacturerLayout />,
+                children: [
+                  { index: true, element: <InventoryLandingRedirect /> },
+                  { path: "machines", element: <MachineManagement /> },
+                  { path: "packaging", element: <ManufacturerDashboard /> },
+                  { path: "packaging/add", element: <ManufacturerDashboard /> },
+                  { path: "packaging/view/:id", element: <ManufacturerDashboard /> },
+                  { path: "bom-transaction", element: <BOMTransaction /> },
+                  { path: "bom-transaction/add", element: <BOMTransaction /> },
+                  { path: "add", element: <ManufacturerDashboard /> },
+                  { path: "view/:id", element: <ManufacturerDashboard /> },
+                ],
+              },
+              {
+                path: "manufacturer",
+                element: <ManufacturerLayout />,
+                children: [
+                  { index: true, element: <InventoryLandingRedirect /> },
+                  { path: "machines", element: <Navigate to="/seller/inventory/machines" replace /> },
+                  { path: "packaging", element: <Navigate to="/seller/inventory/packaging" replace /> },
+                  { path: "packaging/add", element: <Navigate to="/seller/inventory/packaging/add" replace /> },
+                  { path: "packaging/view/:id", element: <ManufacturerDashboard /> },
+                  { path: "bom-transaction", element: <Navigate to="/seller/inventory/bom-transaction" replace /> },
+                  { path: "add", element: <Navigate to="/seller/inventory/packaging/add" replace /> },
+                  { path: "view/:id", element: <ManufacturerDashboard /> },
                 ],
               },
               {

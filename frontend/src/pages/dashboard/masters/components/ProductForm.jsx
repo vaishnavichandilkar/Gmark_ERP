@@ -518,6 +518,8 @@ const ProductForm = ({
       } else {
         await productService.updateProduct(initialData.id, payload);
       }
+      // Notify other components/tabs that products list has been updated
+      window.dispatchEvent(new CustomEvent('productsUpdated'));
       onSuccess();
     } catch (error) {
       console.error("Error saving product:", error);

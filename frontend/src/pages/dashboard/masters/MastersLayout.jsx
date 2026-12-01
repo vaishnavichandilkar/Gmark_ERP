@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink, Outlet, useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+// eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from 'framer-motion';
 
 const MastersLayout = () => {
@@ -21,6 +22,7 @@ const MastersLayout = () => {
         { name: t('category_master'), path: '/seller/masters/category' },
         { name: t('hsn_master', 'HSN Master'), path: '/seller/masters/hsn-master' },
         { name: t('product_master'), path: '/seller/masters/product-master' },
+        { name: t('bom_master', 'BOM Master'), path: '/seller/masters/bom-master' },
     ];
 
     // If we are on the base /seller/masters route, redirect to the first tab (Group Master)
