@@ -3,6 +3,7 @@ import { PrismaService } from '../../../../infrastructure/prisma/prisma.service'
 import { CreateVoucherDto } from '../dto/voucher.dto';
 import { TransactionService } from '../../transaction.service';
 import { TransactionType, BalanceType, MasterStatus } from '@prisma/client';
+import { createVoucherWithSequence, generateNextVoucherNumber } from '../utils/voucher-number.helper';
 
 @Injectable()
 export class ReceiptVoucherService {
@@ -13,53 +14,11 @@ export class ReceiptVoucherService {
   ) {}
 
   async generateVoucherNumber(userId: number, tx?: any): Promise<string> {
-    const client = tx || this.prisma;
-    const prefix = 'RV-';
-    try {
-      const res = await client.$queryRaw`
-        SELECT COALESCE(MAX(NULLIF(regexp_replace("voucherNumber", '^RV-', ''), '')::INTEGER), 0) AS max_num
-        FROM "receipt_vouchers"
-        WHERE "createdBy" = ${userId} AND "voucherNumber" ~ '^RV-[0-9]+$'
-      `;
-      const max = res && res[0] && res[0].max_num !== null ? Number(res[0].max_num) : 0;
-      return `${prefix}${(max + 1).toString().padStart(4, '0')}`;
-    } catch {
-      const records = await client.receiptVoucher.findMany({
-        where: { createdBy: userId, voucherNumber: { startsWith: prefix } },
-        select: { voucherNumber: true },
-      });
-      let max = 0;
-      for (const r of records) {
-        const num = parseInt(r.voucherNumber.replace(/^RV-/, ''), 10);
-        if (!isNaN(num) && num > max) max = num;
-      }
-      return `${prefix}${(max + 1).toString().padStart(4, '0')}`;
-    }
+    return generateNextVoucherNumber(tx || this.prisma, 'RECEIPT', userId);
   }
 
-  async generateJournalVoucherNumber(userId: number, tx: any): Promise<string> {
-    const client = tx || this.prisma;
-    const prefix = 'JV-';
-    try {
-      const res = await client.$queryRaw`
-        SELECT COALESCE(MAX(NULLIF(regexp_replace("voucherNumber", '^JV-', ''), '')::INTEGER), 0) AS max_num
-        FROM "journal_vouchers"
-        WHERE "createdBy" = ${userId} AND "voucherNumber" ~ '^JV-[0-9]+$'
-      `;
-      const max = res && res[0] && res[0].max_num !== null ? Number(res[0].max_num) : 0;
-      return `${prefix}${(max + 1).toString().padStart(4, '0')}`;
-    } catch {
-      const records = await client.journalVoucher.findMany({
-        where: { createdBy: userId, voucherNumber: { startsWith: prefix } },
-        select: { voucherNumber: true },
-      });
-      let max = 0;
-      for (const r of records) {
-        const num = parseInt(r.voucherNumber.replace(/^JV-/, ''), 10);
-        if (!isNaN(num) && num > max) max = num;
-      }
-      return `${prefix}${(max + 1).toString().padStart(4, '0')}`;
-    }
+  async generateJournalVoucherNumber(userId: number, tx?: any): Promise<string> {
+    return generateNextVoucherNumber(tx || this.prisma, 'JOURNAL', userId);
   }
 
   async create(createDto: CreateVoucherDto, userId: number) {
@@ -105,27 +64,29 @@ export class ReceiptVoucherService {
 
       // If it is a pure expense voucher (no receipt items, only journal items), skip RV and create a standalone JV
       if (receiptItemsList.length === 0) {
-        const jvNumber = await this.generateJournalVoucherNumber(userId, tx);
         const jvTotalAmount = journalItemsList.reduce((sum, item) => sum + item.amount, 0);
 
-        const jvVoucher = await tx.journalVoucher.create({
-          data: {
-            voucherNumber: jvNumber,
-            voucherDate: new Date(createDto.voucherDate),
-            bankCashLedgerId: createDto.bankCashLedgerId,
-            paymentMode: createDto.paymentMode,
-            narration: createDto.narration,
-            totalAmount: jvTotalAmount,
-            createdBy: userId,
-            items: {
-              create: journalItemsList.map((item) => ({
-                accountId: item.accountId,
-                amount: item.amount,
-              })),
+        const jvVoucher = await createVoucherWithSequence(tx, 'JOURNAL', userId, (jvNumber) =>
+          tx.journalVoucher.create({
+            data: {
+              voucherNumber: jvNumber,
+              voucherDate: new Date(createDto.voucherDate),
+              bankCashLedgerId: createDto.bankCashLedgerId,
+              paymentMode: createDto.paymentMode,
+              narration: createDto.narration,
+              totalAmount: jvTotalAmount,
+              createdBy: userId,
+              items: {
+                create: journalItemsList.map((item) => ({
+                  accountId: item.accountId,
+                  amount: item.amount,
+                })),
+              },
             },
-          },
-          include: { items: true },
-        });
+            include: { items: true },
+          }),
+        );
+        const jvNumber = jvVoucher.voucherNumber;
 
         // Process settlements for journal items (Expenses / ON_ACCOUNT)
         for (const item of journalItemsList) {
@@ -176,27 +137,29 @@ export class ReceiptVoucherService {
       }
 
       // 3. Create Receipt Voucher parent record
-      const voucherNumber = await this.generateVoucherNumber(userId);
       const totalAmount = receiptItemsList.reduce((sum, item) => sum + item.amount, 0);
 
-      const voucher = await tx.receiptVoucher.create({
-        data: {
-          voucherNumber,
-          voucherDate: new Date(createDto.voucherDate),
-          bankCashLedgerId: createDto.bankCashLedgerId,
-          paymentMode: createDto.paymentMode,
-          narration: createDto.narration,
-          totalAmount,
-          createdBy: userId,
-          items: {
-            create: receiptItemsList.map((item) => ({
-              accountId: item.accountId,
-              amount: item.amount,
-            })),
+      const voucher = await createVoucherWithSequence(tx, 'RECEIPT', userId, (voucherNumber) =>
+        tx.receiptVoucher.create({
+          data: {
+            voucherNumber,
+            voucherDate: new Date(createDto.voucherDate),
+            bankCashLedgerId: createDto.bankCashLedgerId,
+            paymentMode: createDto.paymentMode,
+            narration: createDto.narration,
+            totalAmount,
+            createdBy: userId,
+            items: {
+              create: receiptItemsList.map((item) => ({
+                accountId: item.accountId,
+                amount: item.amount,
+              })),
+            },
           },
-        },
-        include: { items: true },
-      });
+          include: { items: true },
+        }),
+      );
+      const voucherNumber = voucher.voucherNumber;
 
       // 3.5 Process settlements and transactions for receipt items if any
       if (receiptItemsList.length > 0) {
@@ -365,30 +328,32 @@ export class ReceiptVoucherService {
 
       // 4. Create Journal Voucher child record if there are journal/expense items
       if (journalItemsList.length > 0) {
-        const jvNumber = await this.generateJournalVoucherNumber(userId, tx);
         const jvTotalAmount = journalItemsList.reduce((sum, item) => sum + item.amount, 0);
 
         const parentTag = ` [Parent RV ID: ${voucher.id}]`;
         const jvNarration = `${createDto.narration || ''}${parentTag}`;
 
-        const jvVoucher = await tx.journalVoucher.create({
-          data: {
-            voucherNumber: jvNumber,
-            voucherDate: new Date(createDto.voucherDate),
-            bankCashLedgerId: createDto.bankCashLedgerId,
-            paymentMode: createDto.paymentMode,
-            narration: jvNarration,
-            totalAmount: jvTotalAmount,
-            createdBy: userId,
-            items: {
-              create: journalItemsList.map((item) => ({
-                accountId: item.accountId,
-                amount: item.amount,
-              })),
+        const jvVoucher = await createVoucherWithSequence(tx, 'JOURNAL', userId, (jvNumber) =>
+          tx.journalVoucher.create({
+            data: {
+              voucherNumber: jvNumber,
+              voucherDate: new Date(createDto.voucherDate),
+              bankCashLedgerId: createDto.bankCashLedgerId,
+              paymentMode: createDto.paymentMode,
+              narration: jvNarration,
+              totalAmount: jvTotalAmount,
+              createdBy: userId,
+              items: {
+                create: journalItemsList.map((item) => ({
+                  accountId: item.accountId,
+                  amount: item.amount,
+                })),
+              },
             },
-          },
-          include: { items: true },
-        });
+            include: { items: true },
+          }),
+        );
+        const jvNumber = jvVoucher.voucherNumber;
 
         // Process settlements for journal items (Expenses / ON_ACCOUNT)
         for (const item of journalItemsList) {
@@ -635,27 +600,29 @@ export class ReceiptVoucherService {
           where: { id },
         });
 
-        const jvNumber = await this.generateJournalVoucherNumber(userId, tx);
         const jvTotalAmount = journalItemsList.reduce((sum, item) => sum + item.amount, 0);
 
-        const jvVoucher = await tx.journalVoucher.create({
-          data: {
-            voucherNumber: jvNumber,
-            voucherDate: new Date(updateDto.voucherDate),
-            bankCashLedgerId: updateDto.bankCashLedgerId,
-            paymentMode: updateDto.paymentMode,
-            narration: updateDto.narration,
-            totalAmount: jvTotalAmount,
-            createdBy: userId,
-            items: {
-              create: journalItemsList.map((item) => ({
-                accountId: item.accountId,
-                amount: item.amount,
-              })),
+        const jvVoucher = await createVoucherWithSequence(tx, 'JOURNAL', userId, (jvNumber) =>
+          tx.journalVoucher.create({
+            data: {
+              voucherNumber: jvNumber,
+              voucherDate: new Date(updateDto.voucherDate),
+              bankCashLedgerId: updateDto.bankCashLedgerId,
+              paymentMode: updateDto.paymentMode,
+              narration: updateDto.narration,
+              totalAmount: jvTotalAmount,
+              createdBy: userId,
+              items: {
+                create: journalItemsList.map((item) => ({
+                  accountId: item.accountId,
+                  amount: item.amount,
+                })),
+              },
             },
-          },
-          include: { items: true },
-        });
+            include: { items: true },
+          }),
+        );
+        const jvNumber = jvVoucher.voucherNumber;
 
         // Process settlements for journal items (Expenses / ON_ACCOUNT)
         for (const item of journalItemsList) {
@@ -836,30 +803,32 @@ export class ReceiptVoucherService {
 
       // 9. Re-create linked JVs if updated journal items exist
       if (journalItemsList.length > 0) {
-        const jvNumber = await this.generateJournalVoucherNumber(userId, tx);
         const jvTotalAmount = journalItemsList.reduce((sum, item) => sum + item.amount, 0);
 
         const parentTag = ` [Parent RV ID: ${id}]`;
         const jvNarration = `${updateDto.narration || ''}${parentTag}`;
 
-        const jvVoucher = await tx.journalVoucher.create({
-          data: {
-            voucherNumber: jvNumber,
-            voucherDate: new Date(updateDto.voucherDate),
-            bankCashLedgerId: updateDto.bankCashLedgerId,
-            paymentMode: updateDto.paymentMode,
-            narration: jvNarration,
-            totalAmount: jvTotalAmount,
-            createdBy: userId,
-            items: {
-              create: journalItemsList.map((item) => ({
-                accountId: item.accountId,
-                amount: item.amount,
-              })),
+        const jvVoucher = await createVoucherWithSequence(tx, 'JOURNAL', userId, (jvNumber) =>
+          tx.journalVoucher.create({
+            data: {
+              voucherNumber: jvNumber,
+              voucherDate: new Date(updateDto.voucherDate),
+              bankCashLedgerId: updateDto.bankCashLedgerId,
+              paymentMode: updateDto.paymentMode,
+              narration: jvNarration,
+              totalAmount: jvTotalAmount,
+              createdBy: userId,
+              items: {
+                create: journalItemsList.map((item) => ({
+                  accountId: item.accountId,
+                  amount: item.amount,
+                })),
+              },
             },
-          },
-          include: { items: true },
-        });
+            include: { items: true },
+          }),
+        );
+        const jvNumber = jvVoucher.voucherNumber;
 
         // Save settlements for JVs
         for (const item of journalItemsList) {

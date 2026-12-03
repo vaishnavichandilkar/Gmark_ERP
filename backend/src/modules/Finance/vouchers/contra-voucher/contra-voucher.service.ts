@@ -3,6 +3,7 @@ import { PrismaService } from '../../../../infrastructure/prisma/prisma.service'
 import { CreateVoucherDto } from '../dto/voucher.dto';
 import { TransactionService } from '../../transaction.service';
 import { TransactionType, BalanceType, MasterStatus } from '@prisma/client';
+import { createVoucherWithSequence, generateNextVoucherNumber } from '../utils/voucher-number.helper';
 
 @Injectable()
 export class ContraVoucherService {
@@ -13,36 +14,12 @@ export class ContraVoucherService {
   ) {}
 
   async generateVoucherNumber(userId: number, tx?: any): Promise<string> {
-    const client = tx || this.prisma;
-    const prefix = 'CV-';
-    try {
-      const res = await client.$queryRaw`
-        SELECT COALESCE(MAX(NULLIF(regexp_replace("voucherNumber", '^CV-', ''), '')::INTEGER), 0) AS max_num
-        FROM "contra_vouchers"
-        WHERE "createdBy" = ${userId} AND "voucherNumber" ~ '^CV-[0-9]+$'
-      `;
-      const max = res && res[0] && res[0].max_num !== null ? Number(res[0].max_num) : 0;
-      return `${prefix}${(max + 1).toString().padStart(4, '0')}`;
-    } catch {
-      const records = await client.contraVoucher.findMany({
-        where: { createdBy: userId, voucherNumber: { startsWith: prefix } },
-        select: { voucherNumber: true },
-      });
-      let max = 0;
-      for (const r of records) {
-        const num = parseInt(r.voucherNumber.replace(/^CV-/, ''), 10);
-        if (!isNaN(num) && num > max) max = num;
-      }
-      return `${prefix}${(max + 1).toString().padStart(4, '0')}`;
-    }
+    return generateNextVoucherNumber(tx || this.prisma, 'CONTRA', userId);
   }
 
   async create(createDto: CreateVoucherDto, userId: number) {
     return this.prisma.$transaction(async (tx) => {
-      // 1. Generate Voucher Number
-      const voucherNumber = await this.generateVoucherNumber(userId, tx);
-
-      // 2. Validate Bank/Cash Giver Ledger
+      // 1. Validate Bank/Cash Giver Ledger
       const bankCashLedger = await tx.accountMaster.findFirst({
         where: { id: createDto.bankCashLedgerId, userId },
       });
@@ -53,25 +30,28 @@ export class ContraVoucherService {
 
       const totalAmount = createDto.items.reduce((sum, item) => sum + item.amount, 0);
 
-      // 3. Create Voucher
-      const voucher = await tx.contraVoucher.create({
-        data: {
-          voucherNumber,
-          voucherDate: new Date(createDto.voucherDate),
-          bankCashLedgerId: createDto.bankCashLedgerId,
-          paymentMode: createDto.paymentMode,
-          narration: createDto.narration,
-          totalAmount,
-          createdBy: userId,
-          items: {
-            create: createDto.items.map((item) => ({
-              accountId: item.accountId,
-              amount: item.amount,
-            })),
+      // 2. Create Voucher with locked sequence allocation and collision retry
+      const voucher = await createVoucherWithSequence(tx, 'CONTRA', userId, (voucherNumber) =>
+        tx.contraVoucher.create({
+          data: {
+            voucherNumber,
+            voucherDate: new Date(createDto.voucherDate),
+            bankCashLedgerId: createDto.bankCashLedgerId,
+            paymentMode: createDto.paymentMode,
+            narration: createDto.narration,
+            totalAmount,
+            createdBy: userId,
+            items: {
+              create: createDto.items.map((item) => ({
+                accountId: item.accountId,
+                amount: item.amount,
+              })),
+            },
           },
-        },
-        include: { items: true },
-      });
+          include: { items: true },
+        }),
+      );
+      const voucherNumber = voucher.voucherNumber;
 
       // 4. Record Accounting Transactions
       // Credit Bank/Cash Giver Account (Giver hands out cash)

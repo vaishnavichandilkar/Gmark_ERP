@@ -2,6 +2,7 @@ import { PaymentVoucherService } from '../src/modules/Finance/vouchers/payment-v
 import { ReceiptVoucherService } from '../src/modules/Finance/vouchers/receipt-voucher/receipt-voucher.service';
 import { JournalVoucherService } from '../src/modules/Finance/vouchers/journal-voucher/journal-voucher.service';
 import { ContraVoucherService } from '../src/modules/Finance/vouchers/contra-voucher/contra-voucher.service';
+import { createVoucherWithSequence } from '../src/modules/Finance/vouchers/utils/voucher-number.helper';
 
 /**
  * Automated Regression Test Suite for BUG-03: Voucher Numbering & Multi-Tenant Isolation
@@ -99,6 +100,88 @@ async function runTests() {
   const tenantB_CV6 = await cvService.generateVoucherNumber(202);
   assert(tenantA_CV1 === 'CV-0001', `Tenant A starts at CV-0001 (actual: ${tenantA_CV1})`);
   assert(tenantB_CV6 === 'CV-0006', `Tenant B advances to CV-0006 (actual: ${tenantB_CV6})`);
+
+  // TEST 6: Advisory lock and legacy global P2002 retry recovery
+  let lockAcquired = false;
+  const globalPaymentDB: Array<{ voucherNumber: string; createdBy: number }> = [
+    { voucherNumber: 'PV-0001', createdBy: 101 },
+    { voucherNumber: 'PV-0002', createdBy: 101 },
+  ];
+  const retryMockTx: any = {
+    $executeRaw: async () => {
+      lockAcquired = true;
+      return 1;
+    },
+    $queryRaw: async () => {
+      throw new Error('Test fallback mode');
+    },
+    paymentVoucher: {
+      findMany: async ({ where }: any) => {
+        if (where.createdBy !== undefined) {
+          return globalPaymentDB.filter((v) => v.createdBy === where.createdBy);
+        }
+        return globalPaymentDB;
+      },
+    },
+  };
+  const createdGlobalFallback = await createVoucherWithSequence(
+    retryMockTx,
+    'PAYMENT',
+    202,
+    async (candidate) => {
+      if (globalPaymentDB.some((v) => v.voucherNumber === candidate)) {
+        const err: any = new Error('Unique constraint failed');
+        err.code = 'P2002';
+        err.meta = { target: ['voucherNumber'] };
+        throw err;
+      }
+      const row = { voucherNumber: candidate, createdBy: 202 };
+      globalPaymentDB.push(row);
+      return row;
+    },
+  );
+  assert(lockAcquired, 'Advisory lock is acquired during sequence-protected creation');
+  assert(
+    createdGlobalFallback.voucherNumber === 'PV-0003',
+    `Legacy global P2002 retries past colliding PV-0001/PV-0002 to PV-0003 (actual: ${createdGlobalFallback.voucherNumber})`,
+  );
+
+  // TEST 7: Tenant-scoped P2002 collision retry
+  const tenantJournalDB: Array<{ voucherNumber: string; createdBy: number }> = [
+    { voucherNumber: 'JV-0001', createdBy: 303 },
+  ];
+  let simulatedRaceTriggered = false;
+  const tenantRetryTx: any = {
+    $queryRaw: async () => {
+      throw new Error('Test fallback mode');
+    },
+    journalVoucher: {
+      findMany: async ({ where }: any) =>
+        tenantJournalDB.filter((v) => v.createdBy === where.createdBy),
+    },
+  };
+  const createdTenantRetry = await createVoucherWithSequence(
+    tenantRetryTx,
+    'JOURNAL',
+    303,
+    async (candidate) => {
+      if (!simulatedRaceTriggered) {
+        simulatedRaceTriggered = true;
+        tenantJournalDB.push({ voucherNumber: candidate, createdBy: 303 });
+        const err: any = new Error('Unique constraint failed');
+        err.code = 'P2002';
+        err.meta = { target: ['voucherNumber', 'createdBy'] };
+        throw err;
+      }
+      const row = { voucherNumber: candidate, createdBy: 303 };
+      tenantJournalDB.push(row);
+      return row;
+    },
+  );
+  assert(
+    createdTenantRetry.voucherNumber === 'JV-0003',
+    `Tenant-scoped P2002 retry allocates next sequence JV-0003 (actual: ${createdTenantRetry.voucherNumber})`,
+  );
 
   console.log(`\nBUG-03 Test Summary: ${passedCount}/${totalCount} tests passed.`);
   if (passedCount !== totalCount) {

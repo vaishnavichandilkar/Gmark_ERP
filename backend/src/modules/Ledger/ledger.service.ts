@@ -851,7 +851,7 @@ export class LedgerService {
         },
       });
 
-      transactionsBefore = await this.filterTransactions(transactionsBefore, isCreditorLedger, isBankOrCash);
+      transactionsBefore = await this.filterTransactions(transactionsBefore, isCreditorLedger, isBankOrCash, userId);
 
       // Deduplicate transactionsBefore in memory
       const seenBefore = new Set<string>();
@@ -890,7 +890,7 @@ export class LedgerService {
       orderBy: { bookingDate: 'asc' },
     });
 
-    transactionsInRange = await this.filterTransactions(transactionsInRange, isCreditorLedger, isBankOrCash);
+    transactionsInRange = await this.filterTransactions(transactionsInRange, isCreditorLedger, isBankOrCash, userId);
 
     // Deduplicate transactionsInRange in memory
     const seenInRange = new Set<string>();
@@ -994,10 +994,10 @@ export class LedgerService {
       .map(t => t.invoiceNumber as string);
     
     const [payments, receipts, journals, contras] = await Promise.all([
-      paymentInvoices.length > 0 ? this.prisma.paymentVoucher.findMany({ where: { voucherNumber: { in: paymentInvoices } } }) : Promise.resolve([]),
-      receiptInvoices.length > 0 ? this.prisma.receiptVoucher.findMany({ where: { voucherNumber: { in: receiptInvoices } } }) : Promise.resolve([]),
-      journalInvoices.length > 0 ? this.prisma.journalVoucher.findMany({ where: { voucherNumber: { in: journalInvoices } } }) : Promise.resolve([]),
-      contraInvoices.length > 0 ? this.prisma.contraVoucher.findMany({ where: { voucherNumber: { in: contraInvoices } } }) : Promise.resolve([])
+      paymentInvoices.length > 0 ? this.prisma.paymentVoucher.findMany({ where: { createdBy: userId, voucherNumber: { in: paymentInvoices } } }) : Promise.resolve([]),
+      receiptInvoices.length > 0 ? this.prisma.receiptVoucher.findMany({ where: { createdBy: userId, voucherNumber: { in: receiptInvoices } } }) : Promise.resolve([]),
+      journalInvoices.length > 0 ? this.prisma.journalVoucher.findMany({ where: { createdBy: userId, voucherNumber: { in: journalInvoices } } }) : Promise.resolve([]),
+      contraInvoices.length > 0 ? this.prisma.contraVoucher.findMany({ where: { createdBy: userId, voucherNumber: { in: contraInvoices } } }) : Promise.resolve([])
     ]);
     
     const paymentNarrationMap = new Map(payments.map(p => [p.voucherNumber, p.narration]));
@@ -1300,7 +1300,7 @@ export class LedgerService {
     return updated;
   }
 
-  private async filterTransactions(transactions: any[], isCreditorLedger: boolean, isBankOrCash: boolean = false) {
+  private async filterTransactions(transactions: any[], isCreditorLedger: boolean, isBankOrCash: boolean = false, userId?: number) {
     if (isBankOrCash) {
       return transactions;
     }
@@ -1312,7 +1312,9 @@ export class LedgerService {
     let jvs = [];
     if (jvNumbers.length > 0) {
       jvs = await this.prisma.journalVoucher.findMany({
-        where: { voucherNumber: { in: jvNumbers } },
+        where: userId !== undefined
+          ? { createdBy: userId, voucherNumber: { in: jvNumbers } }
+          : { voucherNumber: { in: jvNumbers } },
       });
     }
 
