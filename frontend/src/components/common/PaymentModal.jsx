@@ -178,11 +178,16 @@ const PaymentModal = ({ isOpen, onClose, type = 'Payment', initialData = null })
                             }
                         });
                         const fallbackType = type === 'Receipt' ? 'CUSTOMER' : (type === 'Journal' ? 'LEDGER' : (type === 'Contra' ? 'BANK' : 'SUPPLIER'));
-                        const fMode = type === 'Journal' ? 'All' : (type === 'Contra' ? 'BankCash' : (type === 'Receipt' || item.accountType === 'CUSTOMER' ? 'Customer' : 'Supplier'));
+                        const resolvedType = item.accountType || fallbackType;
+                        const fMode = type === 'Journal'
+                            ? 'All'
+                            : (type === 'Contra'
+                                ? 'BankCash'
+                                : (resolvedType === 'CUSTOMER' ? 'Customer' : (resolvedType === 'SUPPLIER' ? 'Supplier' : 'All')));
                         
                         return {
                             id: item.id || Date.now() + Math.random(),
-                            accountId: `${item.accountId}-${item.accountType || fallbackType}`,
+                            accountId: `${item.accountId}-${resolvedType}`,
                             accountName: item.account?.accountName || '',
                             amount: item.amount || '',
                             filterMode: fMode,
@@ -248,7 +253,7 @@ const PaymentModal = ({ isOpen, onClose, type = 'Payment', initialData = null })
                     return {
                         accountId: Number(parts[0]),
                         amount: Number(e.amount),
-                        accountType: parts[1] || (type === 'Receipt' ? 'CUSTOMER' : (type === 'Journal' ? 'CUSTOMER' : 'SUPPLIER')),
+                        accountType: parts[1] || (type === 'Receipt' ? 'CUSTOMER' : (type === 'Journal' ? 'LEDGER' : (type === 'Contra' ? 'BANK' : 'SUPPLIER'))),
                         settlements: e.settlements || []
                     };
                 })

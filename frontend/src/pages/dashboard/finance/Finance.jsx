@@ -265,6 +265,7 @@ const Finance = () => {
     }, [activeFiscalYear]);
     const [summaryData, setSummaryData] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [refreshTrigger, setRefreshTrigger] = useState(0);
 
     const fiscalYears = ['2025-2026', '2026-2027'];
 
@@ -305,7 +306,7 @@ const Finance = () => {
         };
 
         fetchSummary();
-    }, [activeMainTab, activeSubTab, searchQuery, selectedGroup, startDate, endDate]);
+    }, [activeMainTab, activeSubTab, searchQuery, selectedGroup, startDate, endDate, refreshTrigger]);
 
     useEffect(() => {
         const tabParam = searchParams.get('tab');
@@ -327,15 +328,8 @@ const Finance = () => {
     }, [activeMainTab, activeSubTab]);
 
     useEffect(() => {
-        const handleVoucherAdded = (e) => {
-            // Trigger refresh by updating state or just relying on the useEffect dependencies
-            setLoading(true);
-            setTimeout(() => {
-                const subTabParam = searchParams.get('subTab');
-                setActiveSubTab(subTabParam || activeSubTab);
-                // The useEffect will trigger because activeSubTab or loading state changed
-                setLoading(false);
-            }, 100);
+        const handleVoucherAdded = () => {
+            setRefreshTrigger(prev => prev + 1);
         };
 
         window.addEventListener('voucherAdded', handleVoucherAdded);
@@ -440,7 +434,7 @@ const Finance = () => {
 
     useEffect(() => {
         fetchVouchers();
-    }, [activeMainTab, activeSubTab, searchQuery, startDate, endDate]);
+    }, [activeMainTab, activeSubTab, searchQuery, startDate, endDate, refreshTrigger]);
 
     const [detailedLedger, setDetailedLedger] = useState(null);
     const [detailedLoading, setDetailedLoading] = useState(false);
@@ -448,6 +442,12 @@ const Finance = () => {
     const [detailedTotalPages, setDetailedTotalPages] = useState(1);
     const [detailedTotalTotal, setDetailedTotalTotal] = useState(0);
     const [showAllocations, setShowAllocations] = useState(false);
+
+    const openDetailedAccount = (account) => {
+        setDetailedCurrentPage(1);
+        setModalSearchQuery('');
+        setSelectedAccount(account);
+    };
 
     const handleDeleteAllocation = async (allocationId) => {
         if (!window.confirm(t('modules:delete_allocation_confirm'))) return;
@@ -501,7 +501,7 @@ const Finance = () => {
         };
 
         fetchDetailed();
-    }, [selectedAccount, startDate, endDate, activeMainTab, detailedCurrentPage]);
+    }, [selectedAccount, startDate, endDate, activeMainTab, activeSubTab, detailedCurrentPage, refreshTrigger]);
 
     // Helper to normalize dates for comparison (DD-MMM-YYYY to YYYY-MM-DD)
     const normalizeDate = (dateStr) => {
@@ -567,7 +567,7 @@ const Finance = () => {
         });
 
         return filtered;
-    }, [currentData, searchQuery, startDate, endDate, activeMainTab]);
+    }, [currentData, searchQuery, startDate, endDate, activeMainTab, activeSubTab]);
 
     // Pagination Logic
     const indexOfLastRow = currentPage * rowsPerPage;
@@ -726,26 +726,26 @@ const Finance = () => {
 
     // Cumulative totals including initial opening balance
     const cumTotalDR = useMemo(() => {
-        if (activeSubTab === 'Sundry Creditors') {
+        if (isCreditor) {
             return initialOpeningBalance < 0 ? Math.abs(initialOpeningBalance) + overallTotalDR : overallTotalDR;
         }
         return initialOpeningBalance > 0 ? initialOpeningBalance + overallTotalDR : overallTotalDR;
-    }, [initialOpeningBalance, overallTotalDR, activeSubTab]);
+    }, [initialOpeningBalance, overallTotalDR, isCreditor]);
 
     const cumTotalCR = useMemo(() => {
-        if (activeSubTab === 'Sundry Creditors') {
+        if (isCreditor) {
             return initialOpeningBalance > 0 ? initialOpeningBalance + overallTotalCR : overallTotalCR;
         }
         return initialOpeningBalance < 0 ? Math.abs(initialOpeningBalance) + overallTotalCR : overallTotalCR;
-    }, [initialOpeningBalance, overallTotalCR, activeSubTab]);
+    }, [initialOpeningBalance, overallTotalCR, isCreditor]);
     
     // Final closing balance for the ledger
     const finalLedgerBalance = useMemo(() => {
-        if (activeSubTab === 'Sundry Creditors') {
+        if (isCreditor) {
             return initialOpeningBalance + overallTotalCR - overallTotalDR;
         }
         return initialOpeningBalance + overallTotalDR - overallTotalCR;
-    }, [initialOpeningBalance, overallTotalDR, overallTotalCR, activeSubTab]);
+    }, [initialOpeningBalance, overallTotalDR, overallTotalCR, isCreditor]);
 
     const handleSearch = () => {
         if (!searchQuery) {
@@ -771,7 +771,7 @@ const Finance = () => {
                 }
             } else {
                 // Just open the modal if no dates set
-                setSelectedAccount(match);
+                openDetailedAccount(match);
             }
         } else {
             if (filteredMainData.length === 0) {
@@ -926,6 +926,7 @@ const Finance = () => {
                 limit: 100000
             };
             const res = await ledgerService.getDetailedLedger(selectedAccount.id, params);
+            const isCreditorExport = res.data?.isCreditorLedger !== undefined ? res.data.isCreditorLedger : isCreditor;
             const allTxs = res.data?.items || [];
             const filtered = allTxs.filter(tx => {
                 if (!modalSearchQuery) return true;
@@ -952,7 +953,7 @@ const Finance = () => {
                 tx.narration || '-',
                 tx.debit > 0 ? tx.debit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-',
                 tx.credit > 0 ? tx.credit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-',
-                `${Math.abs(tx.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${activeSubTab === 'Sundry Creditors' ? (tx.balance >= 0 ? 'Cr' : 'Dr') : (tx.balance >= 0 ? 'Dr' : 'Cr')}`
+                `${Math.abs(tx.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${isCreditorExport ? (tx.balance >= 0 ? 'Cr' : 'Dr') : (tx.balance >= 0 ? 'Dr' : 'Cr')}`
             ]);
 
             const totalDR = filtered.filter(tx => !tx.particulars.toLowerCase().includes('previous')).reduce((sum, tx) => sum + parseFloat(tx.debit || 0), 0);
@@ -960,8 +961,8 @@ const Finance = () => {
             const finalBal = filtered.length > 0 ? filtered[filtered.length - 1].balance : 0;
 
             const footerRows = [
-                ['', '', '', 'Total Transactions', totalDR.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), totalCR.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), `${Math.abs(finalBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${activeSubTab === 'Sundry Creditors' ? (finalBal >= 0 ? 'Cr' : 'Dr') : (finalBal >= 0 ? 'Dr' : 'Cr')}`],
-                ['', '', '', 'Closing Balance', '--', '--', `${Math.abs(finalBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${activeSubTab === 'Sundry Creditors' ? (finalBal >= 0 ? 'Cr' : 'Dr') : (finalBal >= 0 ? 'Dr' : 'Cr')}`]
+                ['', '', '', 'Total Transactions', totalDR.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), totalCR.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), `${Math.abs(finalBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${isCreditorExport ? (finalBal >= 0 ? 'Cr' : 'Dr') : (finalBal >= 0 ? 'Dr' : 'Cr')}`],
+                ['', '', '', 'Closing Balance', '--', '--', `${Math.abs(finalBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${isCreditorExport ? (finalBal >= 0 ? 'Cr' : 'Dr') : (finalBal >= 0 ? 'Dr' : 'Cr')}`]
             ];
 
             autoTable(doc, {
@@ -998,6 +999,7 @@ const Finance = () => {
                 limit: 100000
             };
             const res = await ledgerService.getDetailedLedger(selectedAccount.id, params);
+            const isCreditorExport = res.data?.isCreditorLedger !== undefined ? res.data.isCreditorLedger : isCreditor;
             const allTxs = res.data?.items || [];
             const filtered = allTxs.filter(tx => {
                 if (!modalSearchQuery) return true;
@@ -1019,7 +1021,7 @@ const Finance = () => {
                 "Narration": tx.narration || '-',
                 "Debit (₹)": tx.debit > 0 ? tx.debit : null,
                 "Credit (₹)": tx.credit > 0 ? tx.credit : null,
-                "Balance": `${Math.abs(tx.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${activeSubTab === 'Sundry Creditors' ? (tx.balance >= 0 ? 'Cr' : 'Dr') : (tx.balance >= 0 ? 'Dr' : 'Cr')}`
+                "Balance": `${Math.abs(tx.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${isCreditorExport ? (tx.balance >= 0 ? 'Cr' : 'Dr') : (tx.balance >= 0 ? 'Dr' : 'Cr')}`
             }));
 
             const totalDR = filtered.filter(tx => !tx.particulars.toLowerCase().includes('previous')).reduce((sum, tx) => sum + parseFloat(tx.debit || 0), 0);
@@ -1027,8 +1029,8 @@ const Finance = () => {
             const finalBal = filtered.length > 0 ? filtered[filtered.length - 1].balance : 0;
 
             exportData.push({}); 
-            exportData.push({ "Narration": "Total Transactions", "Debit (₹)": totalDR, "Credit (₹)": totalCR, "Balance": `${Math.abs(finalBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${activeSubTab === 'Sundry Creditors' ? (finalBal >= 0 ? 'Cr' : 'Dr') : (finalBal >= 0 ? 'Dr' : 'Cr')}` });
-            exportData.push({ "Narration": "Closing Balance", "Debit (₹)": "--", "Credit (₹)": "--", "Balance": `${Math.abs(finalBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${activeSubTab === 'Sundry Creditors' ? (finalBal >= 0 ? 'Cr' : 'Dr') : (finalBal >= 0 ? 'Dr' : 'Cr')}` });
+            exportData.push({ "Narration": "Total Transactions", "Debit (₹)": totalDR, "Credit (₹)": totalCR, "Balance": `${Math.abs(finalBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${isCreditorExport ? (finalBal >= 0 ? 'Cr' : 'Dr') : (finalBal >= 0 ? 'Dr' : 'Cr')}` });
+            exportData.push({ "Narration": "Closing Balance", "Debit (₹)": "--", "Credit (₹)": "--", "Balance": `${Math.abs(finalBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${isCreditorExport ? (finalBal >= 0 ? 'Cr' : 'Dr') : (finalBal >= 0 ? 'Dr' : 'Cr')}` });
 
             const ws = XLSX.utils.json_to_sheet(exportData);
             ws['!views'] = [{ state: 'frozen', ySplit: 1 }];
@@ -1410,7 +1412,9 @@ const Finance = () => {
                         voucherService.getActiveAccounts()
                     ]);
 
-                    const allAccounts = [...customersRes, ...suppliersRes];
+                    const allAccounts = activeSubTab === 'Payments'
+                        ? [...(suppliersRes || []), ...(customersRes || []), ...(activeAccountsRes || [])]
+                        : [...(customersRes || []), ...(suppliersRes || []), ...(activeAccountsRes || [])];
 
                     let successCount = 0;
                     let errorCount = 0;
@@ -1459,7 +1463,9 @@ const Finance = () => {
                             continue;
                         }
 
-                        const targetAccounts = activeSubTab === 'JV' ? (activeAccountsRes || []) : allAccounts;
+                        const targetAccounts = activeSubTab === 'JV'
+                            ? (activeAccountsRes || [])
+                            : (activeSubTab === 'Contra' ? (bankCashRes || []) : allAccounts);
                         const matchedAccount = targetAccounts.find(a => 
                             (a.accountName || a.ledgerName || a.name || '').toLowerCase().trim() === String(accountNameVal).toLowerCase().trim()
                         );
@@ -1521,7 +1527,7 @@ const Finance = () => {
                             items: [{
                                 accountId: matchedAccount.id,
                                 amount: amt,
-                                accountType: matchedAccount.accountType || (activeSubTab === 'Receipts' ? 'CUSTOMER' : 'SUPPLIER'),
+                                accountType: matchedAccount.accountType || (activeSubTab === 'Receipts' ? 'CUSTOMER' : (activeSubTab === 'JV' ? 'LEDGER' : (activeSubTab === 'Contra' ? 'BANK' : 'SUPPLIER'))),
                                 settlements: []
                             }]
                         };
@@ -2054,9 +2060,7 @@ const Finance = () => {
                                             const hasSubNodes = (node.children && node.children.length > 0) || (node.items && node.items.length > 0);
                                             const paddingLeft = depth === 0 ? 'pl-6' : depth === 1 ? 'pl-10' : depth === 2 ? 'pl-14' : 'pl-18';
 
-                                            const matchedAccount = currentRows.find(r => r.accountName.toLowerCase().trim() === node.name.toLowerCase().trim()) || 
-                                                                  (node.items && node.items.length > 0 ? node.items[0] : null) || 
-                                                                  { id: node.id, accountName: node.name, groupName: node.name, openingBalance: node.openingBalance, debit: node.debit, credit: node.credit, closingBalance: node.closingBalance };
+                                            const matchedAccount = currentRows.find(r => r.accountName.toLowerCase().trim() === node.name.toLowerCase().trim()) || null;
 
                                             const nodeRow = (
                                                 <tr key={node.id} className={`${depth === 0 ? 'bg-gray-100/90 font-bold' : 'bg-white font-semibold'} border-b border-gray-200 select-none`}>
@@ -2078,7 +2082,11 @@ const Finance = () => {
                                                                 className={`text-[#111827] ${depth === 0 ? 'font-extrabold text-[15px]' : 'font-bold text-[14px]'} hover:underline cursor-pointer`}
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
-                                                                    if (matchedAccount) setSelectedAccount(matchedAccount);
+                                                                    if (matchedAccount && typeof matchedAccount.id === 'number') {
+                                                                        openDetailedAccount(matchedAccount);
+                                                                    } else if (hasSubNodes) {
+                                                                        setExpandedGroupNodes(prev => ({ ...prev, [node.id]: !isExpanded }));
+                                                                    }
                                                                 }}
                                                             >
                                                                 {node.name}
@@ -2109,7 +2117,7 @@ const Finance = () => {
                                                             <td className="px-4 py-3.5 text-center font-bold text-[#111827]"></td>
                                                             <td 
                                                                 className={`px-6 py-3.5 text-left font-semibold text-[#111827] hover:underline cursor-pointer ${depth === 0 ? 'pl-14' : depth === 1 ? 'pl-18' : 'pl-22'}`}
-                                                                onClick={() => setSelectedAccount(item)}
+                                                                onClick={() => openDetailedAccount(item)}
                                                             >
                                                                 • {item.accountName}
                                                             </td>
@@ -2139,7 +2147,7 @@ const Finance = () => {
                                                     </td>
                                                     <td 
                                                         className="px-6 py-4 text-center font-bold text-[#111827] hover:underline cursor-pointer"
-                                                        onClick={() => setSelectedAccount(item)}
+                                                        onClick={() => openDetailedAccount(item)}
                                                     >
                                                         {item.accountName}
                                                     </td>
@@ -2149,7 +2157,7 @@ const Finance = () => {
                                                     <td className="px-6 py-4 text-center">{Number(item.debit).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                     <td className="px-6 py-4 text-center">{Number(item.credit).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                     <td className="px-6 py-4 text-center text-[#111827] font-bold">
-                                                        {item.closingBalance != null ? `${Math.abs(Number(item.closingBalance)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${activeSubTab === 'Sundry Creditors' ? (Number(item.openingBalance) >= 0 ? 'Cr' : 'Dr') : (Number(item.openingBalance) >= 0 ? 'Dr' : 'Cr')}` : ''}
+                                                        {item.closingBalance != null ? `${Math.abs(Number(item.closingBalance)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${activeSubTab === 'Sundry Creditors' ? (Number(item.closingBalance) >= 0 ? 'Cr' : 'Dr') : (Number(item.closingBalance) >= 0 ? 'Dr' : 'Cr')}` : ''}
                                                     </td>
                                                 </>
                                             ) : (
@@ -2286,7 +2294,7 @@ const Finance = () => {
             {/* Account Details Modal */}
             {selectedAccount && createPortal(
                 <div className="fixed inset-0 z-[999] flex items-center justify-center p-2 sm:p-4">
-                    <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] animate-in fade-in duration-300" onClick={() => { setSelectedAccount(null); setSearchQuery(''); setStartDate(''); setEndDate(''); setShowExportMenu(false); }} />
+                    <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] animate-in fade-in duration-300" onClick={() => { setSelectedAccount(null); setSearchQuery(''); setModalSearchQuery(''); setStartDate(''); setEndDate(''); setShowExportMenu(false); setDetailedCurrentPage(1); }} />
                     <div className="relative bg-white rounded-[16px] sm:rounded-[24px] shadow-2xl w-full sm:w-[95vw] lg:w-[90vw] max-w-none overflow-hidden animate-in zoom-in-95 duration-200 font-outfit flex flex-col h-[95vh] sm:h-auto sm:max-h-[85vh]">
                         <div className="flex items-start sm:items-center justify-between px-5 sm:px-8 py-5 sm:py-6 border-b border-[#F3F4F6] bg-white">
                             <div>
@@ -2297,7 +2305,7 @@ const Finance = () => {
                                     {activeMainTab === 'Ledger' ? t('modules:transaction_history_desc') : t('modules:complete_transaction_desc', 'Complete transaction summary and status')}
                                 </p>
                             </div>
-                            <button onClick={() => { setSelectedAccount(null); setSearchQuery(''); setStartDate(''); setEndDate(''); setShowExportMenu(false); setDetailedCurrentPage(1); }} className="p-2 text-gray-400 hover:bg-gray-100 rounded-full transition-colors">
+                            <button onClick={() => { setSelectedAccount(null); setSearchQuery(''); setModalSearchQuery(''); setStartDate(''); setEndDate(''); setShowExportMenu(false); setDetailedCurrentPage(1); }} className="p-2 text-gray-400 hover:bg-gray-100 rounded-full transition-colors">
                                 <X size={24} />
                             </button>
                         </div>
@@ -2509,19 +2517,19 @@ const Finance = () => {
                                                                     <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-emerald-600">
                                                                         {tx.debit > 0 
                                                                             ? `₹ ${tx.debit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` 
-                                                                            : ((tx.isBalanceRow || tx.particulars?.toLowerCase().includes('balance')) && (!tx.credit || tx.credit === 0) && activeSubTab !== 'Sundry Creditors') 
+                                                                            : ((tx.isBalanceRow || tx.particulars?.toLowerCase().includes('balance')) && (!tx.credit || tx.credit === 0) && !isCreditor) 
                                                                                 ? `₹ 0.00` 
                                                                                 : '-'}
                                                                     </td>
                                                                     <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-rose-600">
                                                                         {tx.credit > 0 
                                                                             ? `₹ ${tx.credit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` 
-                                                                            : ((tx.isBalanceRow || tx.particulars?.toLowerCase().includes('balance')) && (!tx.debit || tx.debit === 0) && activeSubTab === 'Sundry Creditors') 
+                                                                            : ((tx.isBalanceRow || tx.particulars?.toLowerCase().includes('balance')) && (!tx.debit || tx.debit === 0) && isCreditor) 
                                                                                 ? `₹ 0.00` 
                                                                                 : '-'}
                                                                     </td>
                                                                     <td className="px-6 py-4 text-right font-bold text-[#111827]">
-                                                                        ₹ {Math.abs(tx.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {activeSubTab === 'Sundry Creditors' ? (tx.balance >= 0 ? 'Cr' : 'Dr') : (tx.balance >= 0 ? 'Dr' : 'Cr')}
+                                                                        ₹ {Math.abs(tx.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {isCreditor ? (tx.balance >= 0 ? 'Cr' : 'Dr') : (tx.balance >= 0 ? 'Dr' : 'Cr')}
                                                                     </td>
                                                                 </tr>
                                                                 {showAllocations && tx.allocations && tx.allocations.length > 0 && (

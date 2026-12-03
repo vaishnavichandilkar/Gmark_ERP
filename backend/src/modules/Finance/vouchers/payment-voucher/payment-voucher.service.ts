@@ -408,7 +408,7 @@ export class PaymentVoucherService {
       where: { id, createdBy: userId },
       include: {
         items: {
-          include: { account: { select: { accountName: true, accountType: true, groupName: true } } },
+          include: { account: { select: { accountName: true, accountType: true, groupName: true, customerCode: true, supplierCode: true } } },
         },
         bankCashLedger: { select: { accountName: true } },
       },
@@ -444,13 +444,33 @@ export class PaymentVoucherService {
         }));
 
       const itemTx = transactions.find(t => t.accountId === item.accountId);
-      let role = 'SUPPLIER';
-      if (itemTx) {
-        role = itemTx.transactionType === TransactionType.Receipt ? 'CUSTOMER' : 'SUPPLIER';
-      } else {
-        if (item.account?.groupName?.includes('SUNDRY_DEBTORS') && !item.account?.groupName?.includes('SUNDRY_CREDITORS')) {
-          role = 'CUSTOMER';
-        }
+      const atUpper = String(item.account?.accountType || '').trim().toUpperCase();
+      const gUpper = Array.isArray(item.account?.groupName)
+        ? item.account.groupName.map((g) => String(g).trim().toUpperCase())
+        : [];
+      const isBankOrCash =
+        ['BANK', 'CASH'].includes(atUpper) ||
+        gUpper.some((g) => ['BANK', 'CASH', 'BANK & CASH', 'BANK AND CASH'].includes(g));
+      const hasDebtorRole =
+        !isBankOrCash &&
+        (['DEBTOR', 'CUSTOMER'].includes(atUpper) ||
+          Boolean(item.account?.customerCode) ||
+          gUpper.some((g) => ['SUNDRY_DEBTORS', 'SUNDRY DEBTORS', 'CUSTOMER', 'CUSTOMERS', 'DEBTOR', 'DEBTORS'].includes(g)));
+      const hasCreditorRole =
+        !isBankOrCash &&
+        (['CREDITOR', 'SUPPLIER'].includes(atUpper) ||
+          Boolean(item.account?.supplierCode) ||
+          gUpper.some((g) => ['SUNDRY_CREDITORS', 'SUNDRY CREDITORS', 'SUPPLIER', 'SUPPLIERS', 'CREDITOR', 'CREDITORS'].includes(g)));
+
+      let role = 'LEDGER';
+      if (isBankOrCash) {
+        role = 'BANK';
+      } else if (hasDebtorRole && hasCreditorRole) {
+        role = itemTx?.transactionType === TransactionType.Receipt ? 'CUSTOMER' : 'SUPPLIER';
+      } else if (hasCreditorRole) {
+        role = 'SUPPLIER';
+      } else if (hasDebtorRole) {
+        role = 'CUSTOMER';
       }
 
       return {

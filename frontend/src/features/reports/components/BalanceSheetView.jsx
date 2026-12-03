@@ -170,7 +170,15 @@ const BalanceSheetView = ({
     const [bankCashMap, setBankCashMap] = useState({});
     const [trueDebtors, setTrueDebtors] = useState([]);
     const [trueCreditors, setTrueCreditors] = useState([]);
+    const [groupLedgersMap, setGroupLedgersMap] = useState({});
+    const [refreshTick, setRefreshTick] = useState(0);
     const reportRef = useRef(null);
+
+    useEffect(() => {
+        const handleVoucherAdded = () => setRefreshTick(prev => prev + 1);
+        window.addEventListener('voucherAdded', handleVoucherAdded);
+        return () => window.removeEventListener('voucherAdded', handleVoucherAdded);
+    }, []);
 
     const supplierInvoiceMap = React.useMemo(() => {
         const map = {};
@@ -230,13 +238,25 @@ const BalanceSheetView = ({
                 const params = {};
                 if (fromDate) params.startDate = fromDate;
                 if (toDate) params.endDate = toDate;
-                const [debRes, credRes] = await Promise.all([
+                const [debRes, credRes, grpRes] = await Promise.all([
                     ledgerService.getDebtors(params),
-                    ledgerService.getCreditors(params)
+                    ledgerService.getCreditors(params),
+                    ledgerService.getGroupLedgers(params)
                 ]);
                 if (isMounted) {
                     setTrueDebtors(debRes?.data || []);
                     setTrueCreditors(credRes?.data || []);
+                    const grpMap = {};
+                    (grpRes?.data || []).forEach(g => {
+                        if (g?.accountName) {
+                            grpMap[g.accountName.trim().toLowerCase()] = {
+                                amount: Math.abs(Number(g.closingBalance || 0)),
+                                closingBalance: Number(g.closingBalance || 0),
+                                id: g.id
+                            };
+                        }
+                    });
+                    setGroupLedgersMap(grpMap);
                 }
             } catch (e) {
                 console.error("True Balances fetch error:", e);
@@ -247,7 +267,7 @@ const BalanceSheetView = ({
         fetchBankCash();
         fetchTrueBalances();
         return () => { isMounted = false; };
-    }, [fromDate, toDate]);
+    }, [fromDate, toDate, refreshTick]);
 
     const toggleSection = (key) => {
         setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
@@ -331,7 +351,10 @@ const BalanceSheetView = ({
         const localIsDebtor = isUnderDebtors || name.includes('customer') || name.includes('debtor') || name.includes('trade receivable');
         const localIsCreditor = isUnderCreditors || name.includes('supplier') || name.includes('creditor') || name.includes('trade payable');
 
-        // 1. Check if node matches a specific account in breakdown maps (suppliers / customers)
+        const children = node.children || node.sub_groups || node.sub_sub_groups || node.sub_sub_sub_groups || [];
+        const hasChildren = children && children.length > 0;
+
+        // 1. Check if node matches a specific account in breakdown / ledger maps
         if (localIsCreditor && supplierInvoiceMap[name] !== undefined) {
             return supplierInvoiceMap[name];
         }
@@ -341,12 +364,16 @@ const BalanceSheetView = ({
         if (bankCashMap[name] !== undefined) {
             return bankCashMap[name].amount;
         }
+        if (!hasChildren && groupLedgersMap[name] !== undefined) {
+            return groupLedgersMap[name].amount;
+        }
 
         // 2. Check if node has children: sum of children takes precedence for parent groups!
-        const children = node.children || node.sub_groups || node.sub_sub_groups || node.sub_sub_sub_groups || [];
-        if (children && children.length > 0) {
+        if (hasChildren) {
             const childrenSum = children.reduce((sum, child) => sum + getNodeBalance(child, localIsDebtor, localIsCreditor), 0);
-            if (childrenSum > 0) return childrenSum;
+            if (node.isCalculatedGroup || childrenSum > 0) return childrenSum;
+        } else if (node.isCalculatedGroup) {
+            return 0;
         }
 
         // 3. Category / Sub-Group level fallbacks from balanceData
@@ -428,13 +455,14 @@ const BalanceSheetView = ({
 
         return processedNodes.map((node, index) => {
             const rawName = node.group_name || node.subgroup_name || node.name || `Group ${index}`;
+            const nodeNameLower = rawName.trim().toLowerCase();
             const nodeId = node.id ? String(node.id) : rawName;
             const isExpanded = expandedSections[nodeId] !== undefined ? expandedSections[nodeId] : isAllExpanded;
             const children = node.children || node.sub_groups || node.sub_sub_groups || node.sub_sub_sub_groups || [];
             const hasChildren = children.length > 0;
             
-            const isUnderDebtors = isDebtorGroup || name.includes('customer') || name.includes('debtor') || name.includes('trade receivable');
-            const isUnderCreditors = isCreditorGroup || name.includes('supplier') || name.includes('creditor') || name.includes('trade payable');
+            const isUnderDebtors = isDebtorGroup || nodeNameLower.includes('customer') || nodeNameLower.includes('debtor') || nodeNameLower.includes('trade receivable');
+            const isUnderCreditors = isCreditorGroup || nodeNameLower.includes('supplier') || nodeNameLower.includes('creditor') || nodeNameLower.includes('trade payable');
 
             const nodeAmount = getNodeBalance(node, isUnderDebtors, isUnderCreditors);
 
@@ -449,8 +477,11 @@ const BalanceSheetView = ({
                                 toggleSection(nodeId);
                             } else if (onItemClick) {
                                 let overrideId = node.id;
-                                if (bankCashMap[rawName.trim().toLowerCase()]?.id) {
-                                    overrideId = `acc_${bankCashMap[rawName.trim().toLowerCase()].id}`;
+                                const lowerRawName = rawName.trim().toLowerCase();
+                                if (bankCashMap[lowerRawName]?.id) {
+                                    overrideId = `acc_${bankCashMap[lowerRawName].id}`;
+                                } else if (groupLedgersMap[lowerRawName]?.id) {
+                                    overrideId = `acc_${groupLedgersMap[lowerRawName].id}`;
                                 }
                                 onItemClick({ 
                                     ...node,
@@ -540,23 +571,25 @@ const BalanceSheetView = ({
     };
 
     const buildPayableNode = () => {
-        const supplierPayables = trueCreditors.filter(c => c.closingBalance !== 0).map(c => ({
+        const supplierPayables = trueCreditors.filter(c => Math.abs(Number(c.closingBalance || 0)) > 0.001).map(c => ({
             id: `supp_${c.id}`,
             name: c.accountName,
             group_name: c.accountName,
             isCalculated: true,
-            amount: -c.closingBalance // Negative closingBalance means Credit (which is positive for Liability)
+            amount: Number(c.closingBalance || 0)
         }));
 
         return {
             id: 'grp_payable',
             group_name: 'PAYABLE',
             name: 'PAYABLE',
+            isCalculatedGroup: true,
             children: [
                 {
                     id: 'grp_supp_pay',
                     group_name: 'Supplier Payables',
                     name: 'Supplier Payables',
+                    isCalculatedGroup: true,
                     children: supplierPayables
                 }
             ]
@@ -592,7 +625,7 @@ const BalanceSheetView = ({
     };
 
     const buildReceivableNode = () => {
-        const customerReceivables = trueDebtors.filter(d => d.closingBalance !== 0).map(d => ({
+        const customerReceivables = trueDebtors.filter(d => Math.abs(Number(d.closingBalance || 0)) > 0.001).map(d => ({
             id: `cust_${d.id}`,
             name: d.accountName,
             group_name: d.accountName,
@@ -604,11 +637,13 @@ const BalanceSheetView = ({
             id: 'grp_receivable',
             group_name: 'RECEIVABLE',
             name: 'RECEIVABLE',
+            isCalculatedGroup: true,
             children: [
                 {
                     id: 'grp_cust_rec',
                     group_name: 'Customer Receivables',
                     name: 'Customer Receivables',
+                    isCalculatedGroup: true,
                     children: customerReceivables
                 }
             ]

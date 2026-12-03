@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef 
 import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
 import { CreateVoucherDto } from '../dto/voucher.dto';
 import { TransactionService } from '../../transaction.service';
-import { TransactionType, BalanceType, MasterStatus } from '@prisma/client';
+import { AccountType, TransactionType, BalanceType, MasterStatus } from '@prisma/client';
 import { createVoucherWithSequence, generateNextVoucherNumber } from '../utils/voucher-number.helper';
 
 @Injectable()
@@ -294,15 +294,21 @@ export class ReceiptVoucherService {
           }
           const isSupplierRole = item.accountType === 'SUPPLIER' || 
             (!item.accountType && account.groupName.includes('SUNDRY_CREDITORS') && !account.groupName.includes('SUNDRY_DEBTORS'));
+          const isCustomerRole = !isSupplierRole && (
+            item.accountType === 'CUSTOMER' ||
+            (!item.accountType && (
+              account.groupName.includes('SUNDRY_DEBTORS') ||
+              account.accountType === AccountType.Debtor ||
+              account.accountType === AccountType.CUSTOMER
+            ))
+          );
           const txType = isSupplierRole ? TransactionType.Payment : TransactionType.Receipt;
 
-          let isActive = true;
-          if (!isSupplierRole && (account.status !== MasterStatus.ACTIVE || account.customerStatus !== MasterStatus.ACTIVE)) {
-            isActive = false;
-          } else if (isSupplierRole && (account.status !== MasterStatus.ACTIVE || account.supplierStatus !== MasterStatus.ACTIVE)) {
-            isActive = false;
-          } else if (account.status !== MasterStatus.ACTIVE) {
-            isActive = false;
+          let isActive = account.status === MasterStatus.ACTIVE;
+          if (isActive && isSupplierRole) {
+            isActive = account.supplierStatus === MasterStatus.ACTIVE;
+          } else if (isActive && isCustomerRole) {
+            isActive = account.customerStatus === MasterStatus.ACTIVE;
           }
 
           if (!isActive) {
@@ -433,7 +439,7 @@ export class ReceiptVoucherService {
       where: { id, createdBy: userId },
       include: {
         items: {
-          include: { account: { select: { accountName: true, accountType: true, groupName: true } } },
+          include: { account: { select: { accountName: true, accountType: true, groupName: true, customerCode: true, supplierCode: true } } },
         },
         bankCashLedger: { select: { accountName: true } },
       },
@@ -469,13 +475,33 @@ export class ReceiptVoucherService {
         }));
 
       const itemTx = transactions.find(t => t.accountId === item.accountId);
-      let role = 'CUSTOMER';
-      if (itemTx) {
-        role = itemTx.transactionType === TransactionType.Payment ? 'SUPPLIER' : 'CUSTOMER';
-      } else {
-        if (item.account?.groupName?.includes('SUNDRY_CREDITORS') && !item.account?.groupName?.includes('SUNDRY_DEBTORS')) {
-          role = 'SUPPLIER';
-        }
+      const atUpper = String(item.account?.accountType || '').trim().toUpperCase();
+      const gUpper = Array.isArray(item.account?.groupName)
+        ? item.account.groupName.map((g) => String(g).trim().toUpperCase())
+        : [];
+      const isBankOrCash =
+        ['BANK', 'CASH'].includes(atUpper) ||
+        gUpper.some((g) => ['BANK', 'CASH', 'BANK & CASH', 'BANK AND CASH'].includes(g));
+      const hasDebtorRole =
+        !isBankOrCash &&
+        (['DEBTOR', 'CUSTOMER'].includes(atUpper) ||
+          Boolean(item.account?.customerCode) ||
+          gUpper.some((g) => ['SUNDRY_DEBTORS', 'SUNDRY DEBTORS', 'CUSTOMER', 'CUSTOMERS', 'DEBTOR', 'DEBTORS'].includes(g)));
+      const hasCreditorRole =
+        !isBankOrCash &&
+        (['CREDITOR', 'SUPPLIER'].includes(atUpper) ||
+          Boolean(item.account?.supplierCode) ||
+          gUpper.some((g) => ['SUNDRY_CREDITORS', 'SUNDRY CREDITORS', 'SUPPLIER', 'SUPPLIERS', 'CREDITOR', 'CREDITORS'].includes(g)));
+
+      let role = 'LEDGER';
+      if (isBankOrCash) {
+        role = 'BANK';
+      } else if (hasDebtorRole && hasCreditorRole) {
+        role = itemTx?.transactionType === TransactionType.Payment ? 'SUPPLIER' : 'CUSTOMER';
+      } else if (hasDebtorRole) {
+        role = 'CUSTOMER';
+      } else if (hasCreditorRole) {
+        role = 'SUPPLIER';
       }
 
       return {
@@ -769,15 +795,21 @@ export class ReceiptVoucherService {
           }
           const isSupplierRole = item.accountType === 'SUPPLIER' || 
             (!item.accountType && account.groupName.includes('SUNDRY_CREDITORS') && !account.groupName.includes('SUNDRY_DEBTORS'));
+          const isCustomerRole = !isSupplierRole && (
+            item.accountType === 'CUSTOMER' ||
+            (!item.accountType && (
+              account.groupName.includes('SUNDRY_DEBTORS') ||
+              account.accountType === AccountType.Debtor ||
+              account.accountType === AccountType.CUSTOMER
+            ))
+          );
           const txType = isSupplierRole ? TransactionType.Payment : TransactionType.Receipt;
 
-          let isActive = true;
-          if (!isSupplierRole && (account.status !== MasterStatus.ACTIVE || account.customerStatus !== MasterStatus.ACTIVE)) {
-            isActive = false;
-          } else if (isSupplierRole && (account.status !== MasterStatus.ACTIVE || account.supplierStatus !== MasterStatus.ACTIVE)) {
-            isActive = false;
-          } else if (account.status !== MasterStatus.ACTIVE) {
-            isActive = false;
+          let isActive = account.status === MasterStatus.ACTIVE;
+          if (isActive && isSupplierRole) {
+            isActive = account.supplierStatus === MasterStatus.ACTIVE;
+          } else if (isActive && isCustomerRole) {
+            isActive = account.customerStatus === MasterStatus.ACTIVE;
           }
 
           if (!isActive) {

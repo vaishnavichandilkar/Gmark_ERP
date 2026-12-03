@@ -8,9 +8,36 @@ import { syncBankCashAccounts } from '../../utils/sync-bank-cash';
 export class LedgerService {
   constructor(private prisma: PrismaService) {}
 
+  private parseLedgerDate(d?: string, isEndOfDay: boolean = false): Date | undefined {
+    if (!d) return undefined;
+    let str = String(d).trim();
+    const ddmmyyyy = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(str);
+    if (ddmmyyyy) {
+      str = `${ddmmyyyy[3]}-${ddmmyyyy[2]}-${ddmmyyyy[1]}`;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+      return new Date(isEndOfDay ? `${str}T23:59:59.999Z` : `${str}T00:00:00.000Z`);
+    }
+    const parsed = new Date(str);
+    if (isNaN(parsed.getTime())) return undefined;
+    if (isEndOfDay && parsed.getUTCHours() === 0 && parsed.getUTCMinutes() === 0 && parsed.getUTCSeconds() === 0) {
+      parsed.setUTCHours(23, 59, 59, 999);
+    }
+    return parsed;
+  }
+
+  private deduplicateTransactions(transactions: any[]) {
+    const txMap = new Map<string, any>();
+    for (const t of transactions) {
+      const key = t.invoiceNumber ? `${t.transactionType}_${t.invoiceNumber.trim()}` : `id_${t.id}`;
+      if (!txMap.has(key)) txMap.set(key, t);
+    }
+    return Array.from(txMap.values());
+  }
+
   async getCreditorsSummary(query: LedgerQueryDto, userId: number) {
-    const startDate = query.startDate ? new Date(query.startDate) : undefined;
-    const endDate = query.endDate ? new Date(query.endDate) : undefined;
+    const startDate = this.parseLedgerDate(query.startDate, false);
+    const endDate = this.parseLedgerDate(query.endDate, true);
 
     const accounts = await this.prisma.accountMaster.findMany({
       where: {
@@ -113,18 +140,38 @@ export class LedgerService {
     }
 
     // 2. Calculate opening balance (including prior transactions) and period debit/credit
+    const creditorJvNumbers = Array.from(new Set(
+      realAccounts.flatMap((a) =>
+        a.transactions
+          .filter((t) => t.invoiceNumber?.startsWith('JV-'))
+          .map((t) => t.invoiceNumber as string),
+      ),
+    ));
+    const excludedCreditorJvs = new Set<string>();
+    if (creditorJvNumbers.length > 0) {
+      const jvs = await this.prisma.journalVoucher.findMany({
+        where: { createdBy: userId, voucherNumber: { in: creditorJvNumbers } },
+        select: { voucherNumber: true, narration: true },
+      });
+      jvs.forEach((j) => {
+        if ((j.narration || '').includes('[Parent RV ID:')) {
+          excludedCreditorJvs.add(j.voucherNumber);
+        }
+      });
+    }
+
     const results = realAccounts.map((account) => {
       const initialOpBal = account.supplierBalanceType === BalanceType.Dr 
         ? -Number(account.supplierOpeningBalance || 0) 
         : Number(account.supplierOpeningBalance || 0);
 
-      // Deduplicate transactions by (transactionType, invoiceNumber)
-      const txMap = new Map<string, any>();
-      for (const t of account.transactions) {
-        const key = t.invoiceNumber ? `${t.transactionType}_${t.invoiceNumber.trim()}` : `id_${t.id}`;
-        if (!txMap.has(key)) txMap.set(key, t);
-      }
-      const uniqueTransactions = Array.from(txMap.values());
+      const scopedTransactions = account.transactions.filter((t) => {
+        const isRV = t.invoiceNumber?.startsWith('RV-');
+        if (isRV && t.transactionType !== TransactionType.Payment) return false;
+        if (t.invoiceNumber?.startsWith('JV-') && excludedCreditorJvs.has(t.invoiceNumber)) return false;
+        return true;
+      });
+      const uniqueTransactions = this.deduplicateTransactions(scopedTransactions);
 
       let priorCredit = 0;
       let priorDebit = 0;
@@ -160,8 +207,8 @@ export class LedgerService {
   }
 
   async getDebtorsSummary(query: LedgerQueryDto, userId: number) {
-    const startDate = query.startDate ? new Date(query.startDate) : undefined;
-    const endDate = query.endDate ? new Date(query.endDate) : undefined;
+    const startDate = this.parseLedgerDate(query.startDate, false);
+    const endDate = this.parseLedgerDate(query.endDate, true);
 
     const accounts = await this.prisma.accountMaster.findMany({
       where: {
@@ -264,18 +311,38 @@ export class LedgerService {
     }
 
     // 2. Calculate opening balance (including prior transactions) and period debit/credit
+    const debtorJvNumbers = Array.from(new Set(
+      realAccounts.flatMap((a) =>
+        a.transactions
+          .filter((t) => t.invoiceNumber?.startsWith('JV-'))
+          .map((t) => t.invoiceNumber as string),
+      ),
+    ));
+    const excludedDebtorJvs = new Set<string>();
+    if (debtorJvNumbers.length > 0) {
+      const jvs = await this.prisma.journalVoucher.findMany({
+        where: { createdBy: userId, voucherNumber: { in: debtorJvNumbers } },
+        select: { voucherNumber: true, narration: true },
+      });
+      jvs.forEach((j) => {
+        if ((j.narration || '').includes('[Parent PV ID:')) {
+          excludedDebtorJvs.add(j.voucherNumber);
+        }
+      });
+    }
+
     const results = realAccounts.map((account) => {
       const initialOpBal = account.customerBalanceType === BalanceType.Cr 
         ? -Number(account.customerOpeningBalance || 0) 
         : Number(account.customerOpeningBalance || 0);
 
-      // Deduplicate transactions by (transactionType, invoiceNumber)
-      const txMap = new Map<string, any>();
-      for (const t of account.transactions) {
-        const key = t.invoiceNumber ? `${t.transactionType}_${t.invoiceNumber.trim()}` : `id_${t.id}`;
-        if (!txMap.has(key)) txMap.set(key, t);
-      }
-      const uniqueTransactions = Array.from(txMap.values());
+      const scopedTransactions = account.transactions.filter((t) => {
+        const isPV = t.invoiceNumber?.startsWith('PV-');
+        if (isPV && t.transactionType !== TransactionType.Receipt) return false;
+        if (t.invoiceNumber?.startsWith('JV-') && excludedDebtorJvs.has(t.invoiceNumber)) return false;
+        return true;
+      });
+      const uniqueTransactions = this.deduplicateTransactions(scopedTransactions);
 
       let priorCredit = 0;
       let priorDebit = 0;
@@ -377,19 +444,23 @@ export class LedgerService {
       'inventories', 'customers', 'short term loans and advances', 'other current assets'
     ]);
 
+    const startDate = this.parseLedgerDate(query.startDate, false);
+    const endDate = this.parseLedgerDate(query.endDate, true);
+
     const accounts = await this.prisma.accountMaster.findMany({
       where: {
         userId,
       },
       include: {
-        transactions: {
-          where: {
-            bookingDate: {
-              gte: query.startDate ? new Date(query.startDate) : undefined,
-              lte: query.endDate ? new Date(query.endDate) : undefined,
-            },
-          },
-        },
+        transactions: endDate
+          ? {
+              where: {
+                bookingDate: {
+                  lte: endDate,
+                },
+              },
+            }
+          : true,
       },
     });
 
@@ -401,23 +472,30 @@ export class LedgerService {
 
     const mapped = realAccounts.map((account) => {
       const opBal = Number(account.supplierOpeningBalance || account.customerOpeningBalance || 0);
-      const opType = account.supplierBalanceType || account.customerBalanceType || 'Dr';
-      const openingBalance = opType === 'Cr' ? -opBal : opBal;
+      const opType = account.supplierBalanceType || account.customerBalanceType || BalanceType.Dr;
+      const initialOpBal = opType === BalanceType.Cr ? -opBal : opBal;
 
-      // Deduplicate transactions by (transactionType, invoiceNumber)
-      const txMap = new Map<string, any>();
-      for (const t of account.transactions) {
-        const key = t.invoiceNumber ? `${t.transactionType}_${t.invoiceNumber.trim()}` : `id_${t.id}`;
-        if (!txMap.has(key)) txMap.set(key, t);
+      const uniqueTransactions = this.deduplicateTransactions(account.transactions);
+
+      let priorCredit = 0;
+      let priorDebit = 0;
+      let periodCredit = 0;
+      let periodDebit = 0;
+
+      for (const t of uniqueTransactions) {
+        const tDate = new Date(t.bookingDate);
+        if (startDate && tDate < startDate) {
+          if (t.entryType === BalanceType.Cr) priorCredit += Number(t.amount);
+          if (t.entryType === BalanceType.Dr) priorDebit += Number(t.amount);
+        } else if (!endDate || tDate <= endDate) {
+          if (t.entryType === BalanceType.Cr) periodCredit += Number(t.amount);
+          if (t.entryType === BalanceType.Dr) periodDebit += Number(t.amount);
+        }
       }
-      const uniqueTransactions = Array.from(txMap.values());
 
-      const debit = uniqueTransactions
-        .filter((t) => t.entryType === BalanceType.Dr)
-        .reduce((sum, t) => sum + Number(t.amount), 0);
-      const credit = uniqueTransactions
-        .filter((t) => t.entryType === BalanceType.Cr)
-        .reduce((sum, t) => sum + Number(t.amount), 0);
+      const openingBalance = initialOpBal + priorDebit - priorCredit;
+      const debit = periodDebit;
+      const credit = periodCredit;
       const closingBalance = openingBalance + debit - credit;
 
       const rawGroupList = Array.isArray(account.groupName) ? account.groupName : [account.groupName || 'General'];
@@ -559,13 +637,14 @@ export class LedgerService {
     }
 
     return result;
-
-    return result;
   }
 
   async getBankCashSummary(query: LedgerQueryDto, userId: number) {
     // Sync groups under "Bank & Cash" parent group with ledger accounts
     await syncBankCashAccounts(this.prisma, userId);
+
+    const startDate = this.parseLedgerDate(query.startDate, false);
+    const endDate = this.parseLedgerDate(query.endDate, true);
 
     const searchKeyword = query.group || 'Bank';
     const isBankSearch = searchKeyword.toUpperCase().includes('BANK');
@@ -600,28 +679,49 @@ export class LedgerService {
         ],
       },
       include: {
-        transactions: {
-          where: {
-            bookingDate: {
-              gte: query.startDate ? new Date(query.startDate) : undefined,
-              lte: query.endDate ? new Date(query.endDate) : undefined,
+        transactions: endDate
+          ? {
+              where: {
+                bookingDate: {
+                  lte: endDate,
+                },
+                transactionType: { in: [TransactionType.Payment, TransactionType.Receipt, TransactionType.Journal, TransactionType.Contra] },
+              },
+            }
+          : {
+              where: {
+                transactionType: { in: [TransactionType.Payment, TransactionType.Receipt, TransactionType.Journal, TransactionType.Contra] },
+              },
             },
-          },
-        },
       },
     });
 
     return accounts.map((account) => {
       const balType = account.supplierBalanceType || account.customerBalanceType || BalanceType.Dr;
       const rawOpening = Number(account.supplierOpeningBalance || account.customerOpeningBalance || 0);
-      const openingBalance = balType === BalanceType.Cr ? -rawOpening : rawOpening;
-      
-      const debit = account.transactions
-        .filter((t) => t.entryType === BalanceType.Dr)
-        .reduce((sum, t) => sum + Number(t.amount), 0);
-      const credit = account.transactions
-        .filter((t) => t.entryType === BalanceType.Cr)
-        .reduce((sum, t) => sum + Number(t.amount), 0);
+      const initialOpBal = balType === BalanceType.Cr ? -rawOpening : rawOpening;
+
+      const uniqueTransactions = this.deduplicateTransactions(account.transactions);
+
+      let priorCredit = 0;
+      let priorDebit = 0;
+      let periodCredit = 0;
+      let periodDebit = 0;
+
+      for (const t of uniqueTransactions) {
+        const tDate = new Date(t.bookingDate);
+        if (startDate && tDate < startDate) {
+          if (t.entryType === BalanceType.Cr) priorCredit += Number(t.amount);
+          if (t.entryType === BalanceType.Dr) priorDebit += Number(t.amount);
+        } else if (!endDate || tDate <= endDate) {
+          if (t.entryType === BalanceType.Cr) periodCredit += Number(t.amount);
+          if (t.entryType === BalanceType.Dr) periodDebit += Number(t.amount);
+        }
+      }
+
+      const openingBalance = initialOpBal + priorDebit - priorCredit;
+      const debit = periodDebit;
+      const credit = periodCredit;
       const closingBalance = openingBalance + debit - credit;
 
       return {
@@ -644,51 +744,111 @@ export class LedgerService {
 
     if (!account) throw new NotFoundException('Account not found');
 
+    const typeUpper = (type || '').trim().toUpperCase();
+    const accountTypeUpper = String(account.accountType || '').trim().toUpperCase();
+    const groupArrUpper = Array.isArray(account.groupName)
+      ? account.groupName.map((g) => String(g).trim().toUpperCase())
+      : [];
+
+    const isBankOrCashAccount =
+      ['BANK', 'CASH'].includes(accountTypeUpper) ||
+      groupArrUpper.some((g) => ['BANK', 'CASH', 'BANK & CASH', 'BANK AND CASH'].includes(g));
+
+    const isBankOrCash =
+      isBankOrCashAccount ||
+      typeUpper === 'BANK' ||
+      typeUpper === 'CASH';
+
+    const hasCreditorRole =
+      !isBankOrCashAccount &&
+      (
+        ['CREDITOR', 'SUPPLIER'].includes(accountTypeUpper) ||
+        Boolean(account.supplierCode) ||
+        groupArrUpper.some(
+          (g) =>
+            ['SUNDRY_CREDITORS', 'SUNDRY CREDITORS', 'SUPPLIER', 'SUPPLIERS', 'CREDITOR', 'CREDITORS'].includes(g) ||
+            g.includes('SUNDRY CREDITOR') ||
+            g.includes('SUNDRY_CREDITOR'),
+        )
+      );
+
+    const hasDebtorRole =
+      !isBankOrCashAccount &&
+      (
+        ['DEBTOR', 'CUSTOMER'].includes(accountTypeUpper) ||
+        Boolean(account.customerCode) ||
+        groupArrUpper.some(
+          (g) =>
+            ['SUNDRY_DEBTORS', 'SUNDRY DEBTORS', 'CUSTOMER', 'CUSTOMERS', 'DEBTOR', 'DEBTORS'].includes(g) ||
+            g.includes('SUNDRY DEBTOR') ||
+            g.includes('SUNDRY_DEBTOR'),
+        )
+      );
+
+    const isDualRole = hasCreditorRole && hasDebtorRole;
+    const explicitCreditorView =
+      typeUpper.includes('CREDITOR') || typeUpper.includes('SUPPLIER') || typeUpper.includes('PAYMENT');
+    const explicitDebtorView =
+      typeUpper.includes('DEBTOR') || typeUpper.includes('CUSTOMER') || typeUpper.includes('RECEIPT');
+
+    let viewMode: 'BANK_CASH' | 'CREDITOR' | 'DEBTOR' | 'GENERAL';
     let isCreditorLedger = false;
-    const typeUpper = (type || '').toUpperCase();
-    if (typeUpper.includes('CREDITOR') || typeUpper.includes('SUPPLIER') || typeUpper.includes('PAYMENT')) {
-      isCreditorLedger = true;
-    } else if (typeUpper.includes('DEBTOR') || typeUpper.includes('CUSTOMER') || typeUpper.includes('RECEIPT')) {
+    let isCreditorOrDebtor = false;
+
+    if (isBankOrCash) {
+      viewMode = 'BANK_CASH';
       isCreditorLedger = false;
+      isCreditorOrDebtor = false;
+    } else if (!hasCreditorRole && !hasDebtorRole) {
+      viewMode = 'GENERAL';
+      isCreditorLedger = false;
+      isCreditorOrDebtor = false;
+    } else if (isDualRole && !explicitCreditorView && !explicitDebtorView) {
+      viewMode = 'GENERAL';
+      isCreditorLedger = false;
+      isCreditorOrDebtor = true;
+    } else if (
+      (explicitCreditorView && hasCreditorRole) ||
+      (hasCreditorRole && !hasDebtorRole && !explicitDebtorView)
+    ) {
+      viewMode = 'CREDITOR';
+      isCreditorLedger = true;
+      isCreditorOrDebtor = true;
+    } else if (explicitDebtorView && hasDebtorRole) {
+      viewMode = 'DEBTOR';
+      isCreditorLedger = false;
+      isCreditorOrDebtor = true;
+    } else if (explicitCreditorView && !hasCreditorRole && !hasDebtorRole) {
+      viewMode = 'CREDITOR';
+      isCreditorLedger = true;
+      isCreditorOrDebtor = true;
     } else {
-      if (account.accountType) {
-        const atUpper = String(account.accountType).toUpperCase();
-        if (atUpper === 'CREDITOR' || atUpper === 'SUPPLIER') {
-          isCreditorLedger = true;
-        } else if (atUpper === 'DEBTOR' || atUpper === 'CUSTOMER') {
-          isCreditorLedger = false;
-        }
-      } else if (account.supplierCode) {
-        isCreditorLedger = true;
-      } else if (account.customerCode) {
-        isCreditorLedger = false;
-      } else if (account.groupName && account.groupName.length > 0) {
-        const gStr = account.groupName.map(g => String(g).toUpperCase()).join(' ');
-        if (gStr.includes('CREDITOR') || gStr.includes('SUPPLIER')) {
-          isCreditorLedger = true;
-        } else if (gStr.includes('DEBTOR') || gStr.includes('CUSTOMER')) {
-          isCreditorLedger = false;
-        }
-      }
+      viewMode = 'DEBTOR';
+      isCreditorLedger = false;
+      isCreditorOrDebtor = true;
     }
 
-    const isBankOrCash = 
-      account.accountType === AccountType.Bank || 
-      account.accountType === AccountType.Cash || 
-      account.accountType === AccountType.BANK || 
-      account.accountType === AccountType.CASH || 
-      account.accountType?.toUpperCase() === 'BANK' || 
-      account.accountType?.toUpperCase() === 'CASH' ||
-      (type && (type === 'Bank' || type === 'Cash'));
-
-    const allowedTypes = isBankOrCash
-      ? [TransactionType.Payment, TransactionType.Receipt, TransactionType.Journal, TransactionType.Contra]
-      : isCreditorLedger
-        ? [TransactionType.Purchase, TransactionType.Payment, TransactionType.Journal]
-        : [TransactionType.Sales, TransactionType.Receipt, TransactionType.Journal];
+    const allowedTypes =
+      viewMode === 'BANK_CASH'
+        ? [TransactionType.Payment, TransactionType.Receipt, TransactionType.Journal, TransactionType.Contra]
+        : viewMode === 'GENERAL'
+          ? [
+              TransactionType.Purchase,
+              TransactionType.Sales,
+              TransactionType.Payment,
+              TransactionType.Receipt,
+              TransactionType.Journal,
+              TransactionType.Contra,
+            ]
+          : viewMode === 'CREDITOR'
+            ? [TransactionType.Purchase, TransactionType.Payment, TransactionType.Journal]
+            : [TransactionType.Sales, TransactionType.Receipt, TransactionType.Journal];
 
     // Auto-sync missing transactions for generated/completed purchase or sales invoices
-    if (isCreditorLedger) {
+    const shouldSyncPurchase = viewMode === 'CREDITOR' || (viewMode === 'GENERAL' && hasCreditorRole);
+    const shouldSyncSales = viewMode === 'DEBTOR' || (viewMode === 'GENERAL' && hasDebtorRole);
+
+    if (shouldSyncPurchase) {
       const purchInvoices = await this.prisma.purchaseInvoice.findMany({
         where: {
           supplierId: accountId,
@@ -728,7 +888,9 @@ export class LedgerService {
           });
         }
       }
-    } else if (!isBankOrCash) {
+    }
+
+    if (shouldSyncSales) {
       const salesInvoices = await this.prisma.salesInvoice.findMany({
         where: {
           customerId: accountId,
@@ -771,7 +933,7 @@ export class LedgerService {
     }
 
     let baseOpeningBalance = 0;
-    if (isBankOrCash) {
+    if (viewMode === 'BANK_CASH') {
       let bal = Number(account.supplierOpeningBalance || account.customerOpeningBalance || 0);
       let balType = account.supplierBalanceType || account.customerBalanceType || BalanceType.Dr;
 
@@ -796,16 +958,11 @@ export class LedgerService {
       }
 
       baseOpeningBalance = balType === BalanceType.Cr ? -bal : bal;
-    } else {
-      let bal = isCreditorLedger
-        ? Number(account.supplierOpeningBalance ?? account.customerOpeningBalance ?? 0)
-        : Number(account.customerOpeningBalance ?? account.supplierOpeningBalance ?? 0);
-      let balType = isCreditorLedger
-        ? (account.supplierBalanceType || account.customerBalanceType || BalanceType.Cr)
-        : (account.customerBalanceType || account.supplierBalanceType || BalanceType.Dr);
+    } else if (viewMode === 'GENERAL') {
+      let bal = Number(account.supplierOpeningBalance || account.customerOpeningBalance || 0);
+      let balType = account.supplierBalanceType || account.customerBalanceType || BalanceType.Dr;
 
       if (bal === 0) {
-        // Fallback check in SubSubSubGroup / Group Master
         const groupInfo = await this.prisma.subSubSubGroup.findFirst({
           where: {
             userId,
@@ -814,30 +971,61 @@ export class LedgerService {
         });
         if (groupInfo && groupInfo.opening_balance) {
           bal = Number(groupInfo.opening_balance || 0);
-          balType = (groupInfo.balance_type as BalanceType) || (isCreditorLedger ? BalanceType.Cr : BalanceType.Dr);
+          balType = (groupInfo.balance_type as BalanceType) || BalanceType.Dr;
         }
       }
 
-      baseOpeningBalance = isCreditorLedger
-        ? (balType === BalanceType.Dr ? -bal : bal)
-        : (balType === BalanceType.Cr ? -bal : bal);
+      baseOpeningBalance = balType === BalanceType.Cr ? -bal : bal;
+    } else if (viewMode === 'CREDITOR') {
+      let bal = isDualRole
+        ? Number(account.supplierOpeningBalance || 0)
+        : Number(account.supplierOpeningBalance ?? account.customerOpeningBalance ?? 0);
+      let balType = isDualRole
+        ? (account.supplierBalanceType || BalanceType.Cr)
+        : (account.supplierBalanceType || account.customerBalanceType || BalanceType.Cr);
+
+      if (bal === 0) {
+        const groupInfo = await this.prisma.subSubSubGroup.findFirst({
+          where: {
+            userId,
+            name: { equals: account.accountName, mode: 'insensitive' }
+          }
+        });
+        if (groupInfo && groupInfo.opening_balance) {
+          bal = Number(groupInfo.opening_balance || 0);
+          balType = (groupInfo.balance_type as BalanceType) || BalanceType.Cr;
+        }
+      }
+
+      baseOpeningBalance = balType === BalanceType.Dr ? -bal : bal;
+    } else {
+      let bal = isDualRole
+        ? Number(account.customerOpeningBalance || 0)
+        : Number(account.customerOpeningBalance ?? account.supplierOpeningBalance ?? 0);
+      let balType = isDualRole
+        ? (account.customerBalanceType || BalanceType.Dr)
+        : (account.customerBalanceType || account.supplierBalanceType || BalanceType.Dr);
+
+      if (bal === 0) {
+        const groupInfo = await this.prisma.subSubSubGroup.findFirst({
+          where: {
+            userId,
+            name: { equals: account.accountName, mode: 'insensitive' }
+          }
+        });
+        if (groupInfo && groupInfo.opening_balance) {
+          bal = Number(groupInfo.opening_balance || 0);
+          balType = (groupInfo.balance_type as BalanceType) || BalanceType.Dr;
+        }
+      }
+
+      baseOpeningBalance = balType === BalanceType.Cr ? -bal : bal;
     }
 
     let effectiveOpeningBalance = baseOpeningBalance;
 
-    const parseDate = (d?: string) => {
-      if (!d) return undefined;
-      const str = String(d).trim();
-      if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
-        const [day, month, year] = str.split('/');
-        return new Date(`${year}-${month}-${day}`);
-      }
-      const parsed = new Date(str);
-      return isNaN(parsed.getTime()) ? undefined : parsed;
-    };
-
-    const startDateObj = parseDate(startDate);
-    const endDateObj = parseDate(endDate);
+    const startDateObj = this.parseLedgerDate(startDate, false);
+    const endDateObj = this.parseLedgerDate(endDate, true);
 
     if (startDateObj) {
       // Calculate balance before startDate
@@ -851,16 +1039,10 @@ export class LedgerService {
         },
       });
 
-      transactionsBefore = await this.filterTransactions(transactionsBefore, isCreditorLedger, isBankOrCash, userId);
+      transactionsBefore = await this.filterTransactions(transactionsBefore, viewMode, userId);
 
       // Deduplicate transactionsBefore in memory
-      const seenBefore = new Set<string>();
-      transactionsBefore = transactionsBefore.filter(t => {
-        const key = t.invoiceNumber ? `${t.transactionType}_${t.invoiceNumber.trim()}` : `id_${t.id}`;
-        if (seenBefore.has(key)) return false;
-        seenBefore.add(key);
-        return true;
-      });
+      transactionsBefore = this.deduplicateTransactions(transactionsBefore);
 
       for (const t of transactionsBefore) {
         const amount = Number(t.amount);
@@ -869,7 +1051,7 @@ export class LedgerService {
           // Creditors: Credit increases (+), Debit decreases (-)
           effectiveOpeningBalance += (t.entryType === BalanceType.Cr ? amount : -amount);
         } else {
-          // Debtors/Bank/Cash: Debit increases (+), Credit decreases (-)
+          // Debtors/General/Bank/Cash: Debit increases (+), Credit decreases (-)
           effectiveOpeningBalance += (t.entryType === BalanceType.Dr ? amount : -amount);
         }
       }
@@ -890,16 +1072,10 @@ export class LedgerService {
       orderBy: { bookingDate: 'asc' },
     });
 
-    transactionsInRange = await this.filterTransactions(transactionsInRange, isCreditorLedger, isBankOrCash, userId);
+    transactionsInRange = await this.filterTransactions(transactionsInRange, viewMode, userId);
 
     // Deduplicate transactionsInRange in memory
-    const seenInRange = new Set<string>();
-    transactionsInRange = transactionsInRange.filter(t => {
-      const key = t.invoiceNumber ? `${t.transactionType}_${t.invoiceNumber.trim()}` : `id_${t.id}`;
-      if (seenInRange.has(key)) return false;
-      seenInRange.add(key);
-      return true;
-    });
+    transactionsInRange = this.deduplicateTransactions(transactionsInRange);
 
     const totalTransactionsInRange = transactionsInRange.length;
     const paginatedTransactions = transactionsInRange.slice(skip, skip + limit);
@@ -971,7 +1147,7 @@ export class LedgerService {
     }
 
     ledgerItems.push({
-      date: skip === 0 ? (startDate ? new Date(startDate) : account.createdAt) : paginatedTransactions[0]?.bookingDate,
+      date: skip === 0 ? (startDateObj || account.createdAt) : (paginatedTransactions[0]?.bookingDate || startDateObj || account.createdAt),
       particulars: skip === 0 ? 'Opening Balance' : 'PREVIOUS BALANCE C/F (UPDATED)',
       narration: '-',
       debit: isCreditorLedger ? (cumulativeBalance < 0 ? Math.abs(cumulativeBalance) : 0) : (cumulativeBalance > 0 ? cumulativeBalance : 0),
@@ -1081,7 +1257,7 @@ export class LedgerService {
 
       let unallocated = null;
       let allocations = [];
-      if (transaction.invoiceNumber) {
+      if (isCreditorOrDebtor && transaction.invoiceNumber) {
         if (transaction.transactionType === TransactionType.Sales || transaction.transactionType === TransactionType.Purchase) {
           const invId = invoiceIdMap.get(transaction.invoiceNumber);
           if (invId) {
@@ -1161,7 +1337,7 @@ export class LedgerService {
     return {
       accountName: account.accountName,
       openingBalance: effectiveOpeningBalance,
-      isCreditorOrDebtor: !isBankOrCash,
+      isCreditorOrDebtor,
       isCreditorLedger,
       items: ledgerItems,
       total: totalTransactionsInRange,
@@ -1300,8 +1476,12 @@ export class LedgerService {
     return updated;
   }
 
-  private async filterTransactions(transactions: any[], isCreditorLedger: boolean, isBankOrCash: boolean = false, userId?: number) {
-    if (isBankOrCash) {
+  private async filterTransactions(
+    transactions: any[],
+    viewMode: 'BANK_CASH' | 'CREDITOR' | 'DEBTOR' | 'GENERAL',
+    userId?: number,
+  ) {
+    if (viewMode === 'BANK_CASH' || viewMode === 'GENERAL') {
       return transactions;
     }
 
@@ -1325,10 +1505,11 @@ export class LedgerService {
       const isRV = t.invoiceNumber?.startsWith('RV-');
       const isJV = t.invoiceNumber?.startsWith('JV-');
 
-      if (isCreditorLedger) {
+      if (viewMode === 'CREDITOR') {
         // Supplier Ledger (Sundry Creditors):
-        // Exclude Receipt Vouchers (customer entries)
-        if (isRV) return false;
+        // Allow Payment Vouchers (PV-) and Supplier-refund Receipt Vouchers (RV- recorded as TransactionType.Payment)
+        // Exclude customer-side Receipt Vouchers
+        if (isRV && t.transactionType !== TransactionType.Payment) return false;
 
         // Exclude customer-side Journal Vouchers (child JVs from RV)
         if (isJV) {
@@ -1339,8 +1520,9 @@ export class LedgerService {
         }
       } else {
         // Customer Ledger (Sundry Debtors):
-        // Exclude Payment Vouchers (supplier entries)
-        if (isPV) return false;
+        // Allow Receipt Vouchers (RV-) and Customer-refund Payment Vouchers (PV- recorded as TransactionType.Receipt)
+        // Exclude supplier-side Payment Vouchers
+        if (isPV && t.transactionType !== TransactionType.Receipt) return false;
 
         // Exclude supplier-side Journal Vouchers (child JVs with Parent PV)
         if (isJV) {

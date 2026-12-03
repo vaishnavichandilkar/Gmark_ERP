@@ -397,6 +397,19 @@ const ReportDashboard = () => {
         dispatch(fetchReportsStart());
     }, [dispatch]);
 
+    useEffect(() => {
+        const handleVoucherAdded = () => {
+            if (activeTab === 'PROFIT_LOSS' || activeTab === 'ALL') {
+                fetchPL();
+            }
+            if (activeTab === 'BALANCE_SHEET' || activeTab === 'ALL') {
+                fetchBS();
+            }
+        };
+        window.addEventListener('voucherAdded', handleVoucherAdded);
+        return () => window.removeEventListener('voucherAdded', handleVoucherAdded);
+    }, [activeTab, fetchPL, fetchBS]);
+
 
 
     const metrics = useMemo(() => {
